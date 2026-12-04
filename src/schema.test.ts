@@ -21,6 +21,37 @@ it.each([
   expect(() => parseInput({ state: null, questions })).toThrow();
 });
 
+const noulInput = parseInput({ state: null, questions: { q: { type: "noul" } } });
+const noulAnswer = { type: "noul", noul: 0.6 };
+const noulResult = {
+  model: "gemini/gemini-decision-1",
+  answers: { q: noulAnswer },
+  usage: { input_tokens: 12, output_tokens: 0 },
+};
+
+it.each([noulAnswer, ...[0, 0.8, 1].map((confidence) => ({ ...noulAnswer, confidence }))])(
+  "accepts a noul answer with optional confidence and zero output tokens: %j",
+  (answer) => {
+    const result = { ...noulResult, answers: { q: answer } };
+    expect(parseResult(result, noulInput)).toEqual(result);
+  },
+);
+
+it.each([-0.01, 1.01, NaN, "0.8", null, true, undefined])(
+  "rejects invalid noul confidence %s",
+  (confidence) => {
+    const result = { ...noulResult, answers: { q: { ...noulAnswer, confidence } } };
+    expect(() => parseResult(result, noulInput)).toThrow("invalid evaluation response");
+  },
+);
+
+it.each([
+  { ...noulResult, answers: { q: { ...noulAnswer, confidence: 0.8, extra: true } } },
+  { ...noulResult, extra: true },
+])("rejects unknown fields in the answer and result: %j", (result) => {
+  expect(() => parseResult(result, noulInput)).toThrow("invalid evaluation response");
+});
+
 const scoreQuestion = {
   type: "score",
   instructions: "rate",
