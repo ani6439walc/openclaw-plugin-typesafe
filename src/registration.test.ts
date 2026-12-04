@@ -15,7 +15,7 @@ it("declares Gemini Decision 1 in the TypeSafe model catalog", () => {
   );
   expect(manifest.decisionModels).toContainEqual({
     provider: "typesafe",
-    id: "gemini/gemini-decision-1",
+    id: "gemini-decision-1",
     name: "Gemini Decision 1 (via router)",
     capabilities: {
       questionTypes: ["boolean", "choice", "score"],

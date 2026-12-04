@@ -24,7 +24,7 @@ it.each([
 const noulInput = parseInput({ state: null, questions: { q: { type: "noul" } } });
 const noulAnswer = { type: "noul", noul: 0.6 };
 const noulResult = {
-  model: "gemini/gemini-decision-1",
+  model: "gemini-decision-1",
   answers: { q: noulAnswer },
   usage: { input_tokens: 12, output_tokens: 0 },
 };

@@ -89,9 +89,10 @@ No `models.providers.typesafe` entry is required:
 
 For Gemini Decision 1 through a System One router such as Bifrost, set `baseUrl`
 to the router's `/typesafe/v1` API root as shown above and select
-`typesafe/gemini/gemini-decision-1` as the agent's `decisionModel`. The plugin sends
-`gemini/gemini-decision-1` to the router and supports Boolean, Choice, and Score
-questions.
+`typesafe/gemini-decision-1` as the agent's `decisionModel`. The plugin sends
+`gemini-decision-1` to the router and supports Boolean, Choice, and Score questions.
+If your router requires a provider prefix, select `typesafe/gemini/gemini-decision-1`.
+The plugin forwards the configured model ID `gemini/gemini-decision-1` as is.
 
 The adapter appends `/systemone`; origin-only URLs imply `/v1`. Authenticated non-loopback API roots must use HTTPS. HTTP with a credential
 is allowed only for `localhost`, `127.0.0.1`, or `[::1]`; `localhost` resolution
