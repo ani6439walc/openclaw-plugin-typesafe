@@ -126,7 +126,10 @@ const distribution = map(probability, {
   maxProperties: MAX_CHOICE_OPTIONS,
 });
 const Answer = Type.Union([
-  Type.Object({ type: Type.Literal("noul"), noul: probability }, objectOptions),
+  Type.Object(
+    { type: Type.Literal("noul"), noul: probability, confidence: Type.Optional(probability) },
+    objectOptions,
+  ),
   Type.Object(
     {
       type: Type.Literal("choice"),

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { getPreparedPluginSecretInput } from "openclaw/plugin-sdk/secret-input-runtime";
 import { Check } from "typebox/value";
 import { expect, it, vi } from "vitest";
@@ -7,6 +8,24 @@ import { resolveRuntimeConfig } from "./credentials.js";
 vi.mock("openclaw/plugin-sdk/secret-input-runtime", () => ({
   getPreparedPluginSecretInput: vi.fn(),
 }));
+
+it("declares Gemini Decision 1 in the TypeSafe model catalog", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../openclaw.plugin.json", import.meta.url), "utf8"),
+  );
+  expect(manifest.decisionModels).toContainEqual({
+    provider: "typesafe",
+    id: "gemini/gemini-decision-1",
+    name: "Gemini Decision 1 (via router)",
+    capabilities: {
+      questionTypes: ["boolean", "choice", "score"],
+      maxQuestions: 256,
+      maxChoiceAlternatives: 255,
+      maxScoreLevels: 10,
+      confidence: "provider-specific",
+    },
+  });
+});
 
 it("accepts only bounded source configuration and validates before reading credentials", () => {
   for (const source of ["store", "env", "file", "exec"]) {
