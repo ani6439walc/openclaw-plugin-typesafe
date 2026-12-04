@@ -21,22 +21,54 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("host decision adapter", () => {
+  const apiBaseUrl = "https://decision.example/typesafe/v1";
   const geminiModels = ["gemini-decision-1", "gemini/gemini-decision-1"];
+  const scoreCriteria = [
+    "No evidence",
+    "Unverified claim",
+    { evidence: ["One direct signal"], exclusions: null },
+    "Limited coverage",
+    "Partial coverage",
+    "Moderate coverage",
+    "Adequate coverage",
+    "Strong coverage",
+    "Near-complete coverage",
+    "Complete coverage",
+  ];
+  const scoreAnswer = {
+    type: "score",
+    score: 6.875,
+    confidence: 0.91,
+    probabilities: {
+      "0": 0.01,
+      "1": 0.02,
+      "2": 0.03,
+      "3": 0.04,
+      "4": 0.05,
+      "5": 0.07,
+      "6": 0.12,
+      "7": 0.16,
+      "8": 0.22,
+      "9": 0.28,
+    },
+    legend: Object.fromEntries(scoreCriteria.entries()),
+  };
+
   it.each(geminiModels)("preserves mixed answers and zero output tokens for %s", async (model) => {
-    const apiBaseUrl = "https://decision.example/typesafe/v1";
     const routerBatch: DecisionBatch = {
       ...batch,
       questions: {
         ...batch.questions,
-        c: { type: "choice", criteria: { keep: "Keep", skip: "Skip" } },
+        c: { type: "choice", criteria: { 保留: null, "跳過 ⏭": null } },
         s: { type: "score", criteria: ["Low", "High"] },
+        s10: { type: "score", criteria: scoreCriteria },
       },
     };
     const choice = {
       type: "choice",
-      choice: "keep",
+      choice: "保留",
       confidence: 0.7,
-      probabilities: { keep: 0.8, skip: 0.2 },
+      probabilities: { 保留: 0.8, "跳過 ⏭": 0.2 },
     };
     const response = {
       model,
@@ -50,6 +82,7 @@ describe("host decision adapter", () => {
           probabilities: { 0: 0.25, 1: 0.75 },
           legend: { 0: "Low", 1: "High" },
         },
+        s10: scoreAnswer,
       },
       usage: { input_tokens: 12, output_tokens: 0 },
     };
@@ -60,7 +93,7 @@ describe("host decision adapter", () => {
     vi.stubGlobal("fetch", fetch);
     const provider = createDecisionProvider(() => ({ apiBaseUrl, timeoutMs: 1000 }));
 
-    await expect(provider.evaluate(routerBatch, { ...context(), model })).resolves.toEqual({
+    await expect(provider.evaluate(routerBatch, { ...context(), model })).resolves.toStrictEqual({
       status: "ok",
       result: {
         model,
@@ -68,6 +101,12 @@ describe("host decision adapter", () => {
           b: { type: "boolean", probabilityTrue: 0.6 },
           c: choice,
           s: { type: "score", score: 0.75, confidence: 0.8, probabilities: [0.25, 0.75] },
+          s10: {
+            type: "score",
+            score: 6.875,
+            confidence: 0.91,
+            probabilities: [0.01, 0.02, 0.03, 0.04, 0.05, 0.07, 0.12, 0.16, 0.22, 0.28],
+          },
         },
         usage: { inputTokens: 12, outputTokens: 0 },
       },
@@ -81,6 +120,33 @@ describe("host decision adapter", () => {
       questions: { ...routerBatch.questions, b: { type: "noul" } },
       model,
     });
+  });
+
+  const { "9": _lastBucket, ...incompleteProbabilities } = scoreAnswer.probabilities;
+  it.each([
+    {
+      issue: "a missing probability bucket",
+      answer: { ...scoreAnswer, probabilities: incompleteProbabilities },
+    },
+    { issue: "the wrong answer type", answer: { type: "noul", noul: 0.6, confidence: 0.9 } },
+  ])("reports invalid-response for a Gemini score with $issue", async ({ answer }) => {
+    const model = "gemini-decision-1";
+    const response = {
+      model,
+      answers: { s: answer },
+      usage: { input_tokens: 12, output_tokens: 0 },
+    };
+    const fetch = vi.fn(async () => new Response(JSON.stringify(response)));
+    vi.stubGlobal("fetch", fetch);
+    const provider = createDecisionProvider(() => ({ apiBaseUrl, timeoutMs: 2000 }));
+
+    await expect(
+      provider.evaluate(
+        { state: batch.state, questions: { s: { type: "score", criteria: scoreCriteria } } },
+        { ...context(), model },
+      ),
+    ).resolves.toEqual({ status: "unavailable", reason: "invalid-response" });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("does not convert caller cancellation or implementation errors into fallback", async () => {
