@@ -21,8 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("host decision adapter", () => {
-  it("evaluates mixed Gemini router answers and preserves zero output tokens", async () => {
-    const model = "gemini/gemini-decision-1";
+  const geminiModels = ["gemini-decision-1", "gemini/gemini-decision-1"];
+  it.each(geminiModels)("preserves mixed answers and zero output tokens for %s", async (model) => {
     const apiBaseUrl = "https://decision.example/typesafe/v1";
     const routerBatch: DecisionBatch = {
       ...batch,
