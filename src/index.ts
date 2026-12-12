@@ -1,7 +1,7 @@
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
-import { ConfigSchema } from "./src/config.js";
-import { resolveRuntimeConfig } from "./src/credentials.js";
-import { createDecisionProvider } from "./src/decisions.js";
+import { ConfigSchema } from "./config.js";
+import { resolveRuntimeConfig } from "./credentials.js";
+import { createDecisionProvider } from "./decisions.js";
 
 export default definePluginEntry({
   id: "typesafe",

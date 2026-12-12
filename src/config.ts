@@ -1,32 +1,44 @@
-import { Type } from "typebox";
-
 const LOCAL_BASE_URL_PATTERN =
   "^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]{1,5})?/?$";
 const API_BASE_URL_PATTERN = "^https?://[^\\s/@?#]+(?:/[^\\s?#]*)?$";
 const apiBaseUrlPattern = new RegExp(API_BASE_URL_PATTERN);
 const localBaseUrlPattern = new RegExp(LOCAL_BASE_URL_PATTERN);
-export const ConfigSchema = Type.Object(
-  {
-    baseUrl: Type.Optional(Type.String({ maxLength: 2048, pattern: API_BASE_URL_PATTERN })),
-    apiKey: Type.Optional(
-      Type.Object(
-        {
-          source: Type.Union([
-            Type.Literal("env"),
-            Type.Literal("store"),
-            Type.Literal("file"),
-            Type.Literal("exec"),
-          ]),
-          provider: Type.String({ minLength: 1, maxLength: 128 }),
-          id: Type.String({ minLength: 1, maxLength: 1024 }),
+
+/** Static JSON Schema matching openclaw.plugin.json without loading typebox at startup. */
+export const ConfigSchema = {
+  type: "object",
+  properties: {
+    apiKey: {
+      type: "object",
+      required: ["source", "provider", "id"],
+      properties: {
+        source: {
+          anyOf: [
+            { type: "string", const: "env" },
+            { type: "string", const: "store" },
+            { type: "string", const: "file" },
+            { type: "string", const: "exec" },
+          ],
         },
-        { additionalProperties: false },
-      ),
-    ),
-    timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 60000, default: 30000 })),
+        provider: { type: "string", minLength: 1, maxLength: 128 },
+        id: { type: "string", minLength: 1, maxLength: 1024 },
+      },
+      additionalProperties: false,
+    },
+    timeoutMs: {
+      type: "integer",
+      minimum: 1000,
+      maximum: 60000,
+      default: 30000,
+    },
+    baseUrl: {
+      type: "string",
+      maxLength: 2048,
+      pattern: API_BASE_URL_PATTERN,
+    },
   },
-  { additionalProperties: false },
-);
+  additionalProperties: false,
+} as const;
 
 export type RuntimeConfig = {
   apiKey?: string;

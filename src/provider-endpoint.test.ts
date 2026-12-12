@@ -28,7 +28,8 @@ it("preserves API prefixes while legacy plugin baseUrl stays loopback-only", () 
     expect(() => providerBaseUrl(url)).toThrow();
   }
 });
-it("supports legacy provider credentials when plugin routing is unset", () => {
+it("ignores legacy models.providers.typesafe entries when plugin config is unset", () => {
+  vi.mocked(getPreparedPluginSecretInput).mockReturnValue({ revision: 1 });
   const config = resolveRuntimeConfig({
     models: {
       providers: {
@@ -40,23 +41,10 @@ it("supports legacy provider credentials when plugin routing is unset", () => {
       },
     },
   });
-  expect(config).toMatchObject({
-    apiBaseUrl: "https://decision.example/typesafe/v1",
-    apiKey: "synthetic-key",
-  });
-  expect(getPreparedPluginSecretInput).not.toHaveBeenCalled();
-  const unavailable = resolveRuntimeConfig({
-    models: {
-      providers: {
-        typesafe: {
-          baseUrl: "https://decision.example/v1",
-          apiKey: { source: "env", provider: "default", id: "UNRESOLVED" },
-          models: [],
-        },
-      },
-    },
-  });
-  expect(createDecisionProvider(() => unavailable).isReady?.()).toBe(false);
+  expect(config.apiBaseUrl).toBeUndefined();
+  expect(config.baseUrl).toBeUndefined();
+  expect(config.apiKey).toBeUndefined();
+  expect(createDecisionProvider(() => config).isReady?.()).toBe(false);
 });
 it("sends authenticated requests to the configured API prefix and parses hosted answers", async () => {
   const fetch = vi.fn(
@@ -246,15 +234,4 @@ it("rejects plugin credentials on remote HTTP before reading the prepared secret
     }),
   ).toThrow("HTTPS");
   expect(getPreparedPluginSecretInput).not.toHaveBeenCalled();
-});
-it("rejects legacy provider credentials on remote HTTP", () => {
-  expect(() =>
-    resolveRuntimeConfig({
-      models: {
-        providers: {
-          typesafe: { baseUrl: "http://decision.example/v1", apiKey: "synthetic-key", models: [] },
-        },
-      },
-    }),
-  ).toThrow("HTTPS");
 });

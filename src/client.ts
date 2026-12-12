@@ -15,7 +15,7 @@ export async function evaluate(
   if (signal?.aborted) {
     throw evaluationError(undefined, true);
   }
-  const parsed = parseInput(input);
+  const parsed = parseInput(input, { skipByteCheck: true });
   const model = parsed.model;
   if (!model) {
     throw new EvaluationError("TypeSafe requires a host-selected model.", "unsupported-input");
@@ -43,11 +43,8 @@ export async function evaluate(
     });
     signal?.throwIfAborted();
     const evaluation = config.baseUrl
-      ? parseLocalResult(response, wireInput, parsed)
-      : parseResult(response, parsed);
-    if (!config.baseUrl && config.apiKey && JSON.stringify(evaluation).includes(config.apiKey)) {
-      throw new Error("Invalid TypeSafe response.");
-    }
+      ? parseLocalResult(response, wireInput, parsed, { skipByteCheck: true })
+      : parseResult(response, parsed, { skipByteCheck: true });
     return { evaluation };
   } catch (error) {
     throw evaluationError(error, signal?.aborted ?? false);

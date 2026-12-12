@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { getPreparedPluginSecretInput } from "openclaw/plugin-sdk/secret-input-runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import plugin from "../index.js";
+import plugin from "./index.js";
 import { evaluate } from "./client.js";
 import { localBaseUrl, runtimeConfig } from "./config.js";
 import type { EvaluationInput } from "./schema.js";

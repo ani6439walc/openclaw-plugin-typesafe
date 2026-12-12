@@ -52,7 +52,6 @@
     "openclaw.plugin.json",
     "dist",
     "assets",
-    "!dist/**/*.test.*",
     "!dist/**/*.map"
   ]
 }
