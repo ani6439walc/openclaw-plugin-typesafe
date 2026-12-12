@@ -293,13 +293,9 @@ export function parseInput(
 }
 
 /** Check the response schema and correspondence to this exact question batch. */
-export function parseResult(
-  value: unknown,
-  input: EvaluationInput,
-  options: { skipByteCheck?: boolean } = {},
-): Evaluation {
+export function parseResult(value: unknown, input: EvaluationInput): Evaluation {
   try {
-    assertBoundedJson(value, { checkByteLimit: !options.skipByteCheck });
+    assertBoundedJson(value);
     if (!resultValidator.Check(value)) {
       throw new Error();
     }

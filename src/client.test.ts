@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { evaluate } from "./client.js";
 import { runtimeConfig } from "./config.js";
+import { localInput } from "./local.js";
 import { MAX_JSON_BYTES, parseInput, parseResult } from "./schema.js";
 
 const config = { apiKey: "synthetic-test-credential", timeoutMs: 1000 };
@@ -134,13 +135,28 @@ describe("bounded contracts", () => {
     expect(String(error)).not.toMatch(/private state|private ID/);
     expect(fetch).not.toHaveBeenCalled();
   });
-  it("enforces the original 4 MiB input limit on local Kev before criteria conversion", async () => {
+  it("enforces the original 4 MiB input limit on local Kev even when criteria conversion shrinks the wire body", async () => {
     const fetch = mockFetch(vi.fn());
-    const oversizedLocalInput = {
+    // Ten null score levels shrink by 20 bytes in localInput (null -> ""), so we can craft an
+    // input whose original JSON exceeds 4 MiB while the converted wire body fits within 4 MiB.
+    const baseInput = {
       model: "kev-latest",
-      state: "a".repeat(MAX_JSON_BYTES),
-      questions: { q: { type: "score", criteria: [null, null] } },
+      state: "",
+      questions: {
+        q: { type: "score" as const, instructions: null, criteria: Array(10).fill(null) },
+      },
     };
+    const overhead = Buffer.byteLength(JSON.stringify(baseInput), "utf8");
+    const oversizedLocalInput = {
+      ...baseInput,
+      state: "a".repeat(MAX_JSON_BYTES - overhead + 10),
+    };
+    expect(Buffer.byteLength(JSON.stringify(oversizedLocalInput), "utf8")).toBeGreaterThan(
+      MAX_JSON_BYTES,
+    );
+    expect(
+      Buffer.byteLength(JSON.stringify(localInput(oversizedLocalInput)), "utf8"),
+    ).toBeLessThanOrEqual(MAX_JSON_BYTES);
     await expect(
       evaluate(oversizedLocalInput, { baseUrl: "http://127.0.0.1:8009", timeoutMs: 1000 }),
     ).rejects.toMatchObject({ reason: "unsupported-input" });

@@ -24,7 +24,6 @@ export function parseLocalResult(
   value: unknown,
   wireInput: EvaluationInput,
   originalInput: EvaluationInput,
-  options: { skipByteCheck?: boolean } = {},
 ): Evaluation {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Invalid local System One response.");
@@ -37,7 +36,7 @@ export function parseLocalResult(
     }
     result = payload;
   }
-  const evaluation = parseResult(result, wireInput, options);
+  const evaluation = parseResult(result, wireInput);
   for (const [id, question] of Object.entries(originalInput.questions)) {
     const answer = evaluation.answers[id];
     if (question.type === "score" && answer?.type === "score") {

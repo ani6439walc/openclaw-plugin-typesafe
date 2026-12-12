@@ -63,8 +63,8 @@ export async function evaluate(
     });
     signal?.throwIfAborted();
     const evaluation = config.baseUrl
-      ? parseLocalResult(response, wireInput, parsed, { skipByteCheck: true })
-      : parseResult(response, parsed, { skipByteCheck: true });
+      ? parseLocalResult(response, wireInput, parsed)
+      : parseResult(response, parsed);
     if (!config.baseUrl && config.apiKey && containsSecret(evaluation, config.apiKey)) {
       throw new EvaluationError(
         "TypeSafe evaluation failed or returned an invalid response.",
