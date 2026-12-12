@@ -1,4 +1,4 @@
-// Narrow declarations for exports still missing .d.ts files in OpenClaw 2026.12.7.
+// Narrow declarations for exports still missing .d.ts files in OpenClaw 2026.12.10.
 // Signatures originally checked against the v2026.10.5 source tag.
 // Retain until the SDK publishes matching declarations.
 declare module "openclaw/plugin-sdk/fetch-runtime" {
