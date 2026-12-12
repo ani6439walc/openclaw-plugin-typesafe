@@ -11,6 +11,8 @@ vi.mock("openclaw/plugin-sdk/secret-input-runtime", () => ({
 beforeEach(() => vi.resetModules());
 afterEach(() => {
   vi.doUnmock("./client.js");
+  vi.doUnmock("./schema.js");
+  vi.doUnmock("typebox");
   vi.restoreAllMocks();
 });
 
@@ -25,7 +27,7 @@ const context = (signal = new AbortController().signal) => ({
 });
 
 async function register() {
-  const { default: plugin } = await import("../index.js");
+  const { default: plugin } = await import("./index.js");
   let config: { baseUrl?: string } = { baseUrl: "http://127.0.0.1:1234" };
   let provider: DecisionProviderV1 | undefined;
   plugin.register({
@@ -147,4 +149,41 @@ it("rejects evaluator initialization errors instead of reporting provider unavai
   await expect(provider.evaluate(batch, context())).rejects.toThrow();
   await expect(provider.evaluate(batch, context())).rejects.toThrow();
   expect(initialize).toHaveBeenCalledOnce();
+});
+
+it("defers loading ./schema.js and typebox until the first evaluate() call", async () => {
+  const typeboxLoaded = vi.fn();
+  const schemaLoaded = vi.fn();
+  vi.doMock("typebox", async () => {
+    typeboxLoaded();
+    return await vi.importActual("typebox");
+  });
+  vi.doMock("./schema.js", async () => {
+    schemaLoaded();
+    return await vi.importActual("./schema.js");
+  });
+  const fetch = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          model: "kev-latest",
+          answers: { q: { type: "noul", noul: 0.75 } },
+          usage: { input_tokens: 3, output_tokens: 1 },
+        }),
+      ),
+  );
+  vi.stubGlobal("fetch", fetch);
+  try {
+    const { provider } = await register();
+    expect(provider.isReady?.()).toBe(true);
+    expect(typeboxLoaded).not.toHaveBeenCalled();
+    expect(schemaLoaded).not.toHaveBeenCalled();
+
+    const outcome = await provider.evaluate(batch, context());
+    expect(outcome).toMatchObject({ status: "ok" });
+    expect(schemaLoaded).toHaveBeenCalledOnce();
+    expect(typeboxLoaded).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

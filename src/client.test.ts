@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { evaluate } from "./client.js";
 import { runtimeConfig } from "./config.js";
+import { localInput } from "./local.js";
 import { MAX_JSON_BYTES, parseInput, parseResult } from "./schema.js";
 
 const config = { apiKey: "synthetic-test-credential", timeoutMs: 1000 };
@@ -60,6 +61,15 @@ describe("TypeSafe HTTP evaluation", () => {
     });
     mockFetch(async () => new Response(JSON.stringify({ ...answer, model: config.apiKey })));
     await expect(evaluate(input, config)).rejects.toThrow("TypeSafe evaluation failed");
+    const escapedKey = `\\u0073${config.apiKey.slice(1)}`;
+    const escapedBody = JSON.stringify({ ...answer, model: "__KEY__" }).replace(
+      "__KEY__",
+      escapedKey,
+    );
+    mockFetch(async () => new Response(escapedBody));
+    const escapedError = await evaluate(input, config).catch((caught: unknown) => caught);
+    expect(escapedError).toMatchObject({ reason: "invalid-response" });
+    expect(String(escapedError)).not.toContain(config.apiKey);
   });
   it("requires prepared credentials instead of an ambient key or unresolved reference", async () => {
     vi.stubEnv("TYPESAFE_API_KEY", "unused-synthetic-key");
@@ -123,6 +133,33 @@ describe("bounded contracts", () => {
     const error = await evaluate(value, config).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).not.toMatch(/private state|private ID/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("enforces the original 4 MiB input limit on local Kev even when criteria conversion shrinks the wire body", async () => {
+    const fetch = mockFetch(vi.fn());
+    // Ten null score levels shrink by 20 bytes in localInput (null -> ""), so we can craft an
+    // input whose original JSON exceeds 4 MiB while the converted wire body fits within 4 MiB.
+    const baseInput = {
+      model: "kev-latest",
+      state: "",
+      questions: {
+        q: { type: "score" as const, instructions: null, criteria: Array(10).fill(null) },
+      },
+    };
+    const overhead = Buffer.byteLength(JSON.stringify(baseInput), "utf8");
+    const oversizedLocalInput = {
+      ...baseInput,
+      state: "a".repeat(MAX_JSON_BYTES - overhead + 10),
+    };
+    expect(Buffer.byteLength(JSON.stringify(oversizedLocalInput), "utf8")).toBeGreaterThan(
+      MAX_JSON_BYTES,
+    );
+    expect(
+      Buffer.byteLength(JSON.stringify(localInput(oversizedLocalInput)), "utf8"),
+    ).toBeLessThanOrEqual(MAX_JSON_BYTES);
+    await expect(
+      evaluate(oversizedLocalInput, { baseUrl: "http://127.0.0.1:8009", timeoutMs: 1000 }),
+    ).rejects.toMatchObject({ reason: "unsupported-input" });
     expect(fetch).not.toHaveBeenCalled();
   });
   it.each([

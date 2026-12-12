@@ -132,14 +132,13 @@ export async function requestEvaluation(params: {
   };
   try {
     assertActive();
+    const customUrl = apiRoot || baseUrl ? new URL(apiRoot || baseUrl!) : undefined;
     const request = {
       url: endpoint,
       fetchImpl: globalThis.fetch,
-      requireHttps: apiRoot ? new URL(apiRoot).protocol === "https:" : !baseUrl,
-      ...(apiRoot || baseUrl
-        ? { policy: { allowedOrigins: [new URL(apiRoot || baseUrl!).origin] } }
-        : {}),
-      ...((apiRoot || baseUrl) && new URL(apiRoot || baseUrl!).hostname === "localhost"
+      requireHttps: apiRoot ? customUrl!.protocol === "https:" : !baseUrl,
+      ...(customUrl ? { policy: { allowedOrigins: [customUrl.origin] } } : {}),
+      ...(customUrl?.hostname === "localhost"
         ? {
             // Keep localhost local even when system DNS or hosts entries override its meaning.
             lookupFn: async () => [
@@ -177,8 +176,20 @@ export async function requestEvaluation(params: {
         throw httpError(response);
       }
       const bytes = await readBody(response, signal);
+      let rawText: string;
       try {
-        payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        rawText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        throw new EvaluationError("TypeSafe returned invalid JSON.", "invalid-response");
+      }
+      if (!baseUrl && params.apiKey && rawText.includes(params.apiKey)) {
+        throw new EvaluationError(
+          "TypeSafe evaluation failed or returned an invalid response.",
+          "invalid-response",
+        );
+      }
+      try {
+        payload = JSON.parse(rawText);
       } catch {
         throw new EvaluationError("TypeSafe returned invalid JSON.", "invalid-response");
       }

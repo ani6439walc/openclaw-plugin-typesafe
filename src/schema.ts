@@ -179,7 +179,8 @@ export type Evaluation = Static<typeof VendorResult>;
 const resultValidator = Compile(VendorResult);
 
 /** Reject non-JSON values and excessive structure before schema walking or serialization. */
-function assertBoundedJson(value: unknown): void {
+function assertBoundedJson(value: unknown, options: { checkByteLimit?: boolean } = {}): void {
+  const { checkByteLimit = true } = options;
   let nodes = 0;
   const visit = (node: unknown, depth: number): void => {
     if (++nodes > MAX_JSON_NODES || depth > MAX_JSON_DEPTH) {
@@ -205,11 +206,7 @@ function assertBoundedJson(value: unknown): void {
       throw new EvaluationError("TypeSafe input must be plain JSON.", "unsupported-input");
     }
     if (array) {
-      if (
-        node.length > MAX_JSON_NODES ||
-        Object.keys(node).length !== node.length ||
-        Object.hasOwn(node, "toJSON")
-      ) {
+      if (node.length > MAX_JSON_NODES || Object.hasOwn(node, "toJSON")) {
         throw new EvaluationError(
           "TypeSafe input must be a bounded JSON array.",
           "unsupported-input",
@@ -221,6 +218,15 @@ function assertBoundedJson(value: unknown): void {
           throw new EvaluationError("TypeSafe input must be plain JSON.", "unsupported-input");
         }
         visit(descriptor.value, depth + 1);
+      }
+      let ownEnumerable = 0;
+      for (const key in node) {
+        if (Object.hasOwn(node, key) && ++ownEnumerable > node.length) {
+          throw new EvaluationError(
+            "TypeSafe input must be a bounded JSON array.",
+            "unsupported-input",
+          );
+        }
       }
       return;
     }
@@ -236,7 +242,7 @@ function assertBoundedJson(value: unknown): void {
     }
   };
   visit(value, 0);
-  if (Buffer.byteLength(JSON.stringify(value), "utf8") > MAX_JSON_BYTES) {
+  if (checkByteLimit && Buffer.byteLength(JSON.stringify(value), "utf8") > MAX_JSON_BYTES) {
     throw new EvaluationError(
       "TypeSafe JSON exceeds the plugin resource limit of 4 MiB.",
       "unsupported-input",
@@ -245,8 +251,11 @@ function assertBoundedJson(value: unknown): void {
 }
 
 /** Validate without including supplied state in diagnostics. */
-export function parseInput(value: unknown): EvaluationInput {
-  assertBoundedJson(value);
+export function parseInput(
+  value: unknown,
+  options: { skipByteCheck?: boolean } = {},
+): EvaluationInput {
+  assertBoundedJson(value, { checkByteLimit: !options.skipByteCheck });
   if (!inputValidator.Check(value)) {
     // Report fixed schema guidance and ordinal positions, never supplied values/keys.
     if (

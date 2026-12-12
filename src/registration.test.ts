@@ -13,6 +13,7 @@ it("declares Gemini Decision 1 in the TypeSafe model catalog", () => {
   const manifest = JSON.parse(
     readFileSync(new URL("../openclaw.plugin.json", import.meta.url), "utf8"),
   );
+  expect(manifest.configSchema).toEqual(ConfigSchema);
   expect(manifest.decisionModels).toContainEqual({
     provider: "typesafe",
     id: "gemini-decision-1",

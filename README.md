@@ -106,12 +106,8 @@ credential is sent and local answer conversion is used. To use an authenticated
 API with hosted Jev response semantics on loopback, include its API path, such as
 `http://127.0.0.1:8009/v1`.
 
-Explicit plugin `baseUrl` or `apiKey` takes priority over the legacy
-`models.providers.typesafe` entry; endpoint and credentials are never merged
-across those settings. The provider entry remains a compatibility fallback when
-both plugin fields are absent. It supports API-root routing, prepared bearer
-credentials, and provider timeouts. Advanced `request`, custom `headers`, and
-`authHeader: false` provider overrides require a newer host SDK and are rejected.
+Configuration is read solely from `plugins.entries.typesafe.config`; legacy
+`models.providers.typesafe` entries are ignored.
 
 Requests retain exact-origin network policy, redirect rejection, deadlines,
 response-size limits, and strict answer validation. Custom API roots bypass

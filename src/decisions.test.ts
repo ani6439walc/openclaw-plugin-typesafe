@@ -169,4 +169,20 @@ describe("host decision adapter", () => {
     });
     await expect(failure).rejects.not.toHaveProperty("cause");
   });
+
+  it("degrades gracefully when runtime configuration is invalid while honoring caller abort", async () => {
+    const provider = createDecisionProvider(() => {
+      throw new Error("Invalid TypeSafe configuration; check plugin Settings.");
+    });
+    expect(provider.isReady?.()).toBe(false);
+    await expect(provider.evaluate(batch, context())).resolves.toEqual({
+      status: "unavailable",
+      reason: "credentials-unavailable",
+    });
+    const controller = new AbortController();
+    controller.abort(new Error("caller closed"));
+    await expect(
+      provider.evaluate(batch, { ...context(), signal: controller.signal }),
+    ).rejects.toThrow("caller closed");
+  });
 });

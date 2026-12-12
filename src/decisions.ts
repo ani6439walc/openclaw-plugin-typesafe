@@ -15,8 +15,11 @@ export function createDecisionProvider(getConfig: () => RuntimeConfig): Decision
     id: "typesafe",
     contractVersion: 1,
     isReady: () => {
-      const config = getConfig();
-      return hasCredentials(config);
+      try {
+        return hasCredentials(getConfig());
+      } catch {
+        return false;
+      }
     },
     async evaluate(batch: DecisionBatch, context) {
       context.signal.throwIfAborted();
@@ -24,7 +27,12 @@ export function createDecisionProvider(getConfig: () => RuntimeConfig): Decision
       // Sample configuration and the remaining deadline after the cold import settles.
       const { evaluate: evaluateTypeSafe } = await loadClient();
       context.signal.throwIfAborted();
-      const config = getConfig();
+      let config: RuntimeConfig;
+      try {
+        config = getConfig();
+      } catch {
+        return { status: "unavailable", reason: "credentials-unavailable" };
+      }
       if (!hasCredentials(config)) {
         return { status: "unavailable", reason: "credentials-unavailable" };
       }
@@ -55,14 +63,13 @@ export function createDecisionProvider(getConfig: () => RuntimeConfig): Decision
             answers[id] = answer;
           } else {
             const question = batch.questions[id];
-            if (!question || question.type !== "score") {
-              return { status: "unavailable", reason: "invalid-response" };
-            }
             answers[id] = {
               type: "score",
               score: answer.score,
               confidence: answer.confidence,
-              probabilities: question.criteria.map((_level, i) => answer.probabilities[String(i)]!),
+              probabilities: (question?.type === "score" ? question.criteria : []).map(
+                (_level, i) => answer.probabilities[String(i)]!,
+              ),
             };
           }
         }
