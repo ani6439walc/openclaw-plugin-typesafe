@@ -219,6 +219,15 @@ function assertBoundedJson(value: unknown, options: { checkByteLimit?: boolean }
         }
         visit(descriptor.value, depth + 1);
       }
+      let ownEnumerable = 0;
+      for (const key in node) {
+        if (Object.hasOwn(node, key) && ++ownEnumerable > node.length) {
+          throw new EvaluationError(
+            "TypeSafe input must be a bounded JSON array.",
+            "unsupported-input",
+          );
+        }
+      }
       return;
     }
     for (const key of Object.getOwnPropertyNames(node)) {

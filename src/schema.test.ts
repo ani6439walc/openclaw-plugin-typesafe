@@ -21,6 +21,13 @@ it.each([
   expect(() => parseInput({ state: null, questions })).toThrow();
 });
 
+it("rejects arrays with extra own enumerable properties", () => {
+  const polluted = Object.assign(["ok"], { extra: true });
+  expect(() => parseInput({ state: polluted, questions: { q: { type: "noul" } } })).toThrow(
+    "bounded JSON array",
+  );
+});
+
 const noulInput = parseInput({ state: null, questions: { q: { type: "noul" } } });
 const noulAnswer = { type: "noul", noul: 0.6 };
 const noulResult = {

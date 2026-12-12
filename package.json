@@ -39,7 +39,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write '**/*.md' '**/*.json' '**/*.ts'",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.build.json",
     "test:plugin-loader": "node --input-type=module --eval \"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); require('./dist/index.js');\""
   },
   "peerDependencies": {
@@ -50,8 +50,8 @@
     "LICENSE",
     "package.json",
     "openclaw.plugin.json",
-    "dist",
-    "assets",
-    "!dist/**/*.map"
+    "dist/*.js",
+    "dist/*.d.ts",
+    "assets"
   ]
 }

@@ -60,6 +60,15 @@ describe("TypeSafe HTTP evaluation", () => {
     });
     mockFetch(async () => new Response(JSON.stringify({ ...answer, model: config.apiKey })));
     await expect(evaluate(input, config)).rejects.toThrow("TypeSafe evaluation failed");
+    const escapedKey = `\\u0073${config.apiKey.slice(1)}`;
+    const escapedBody = JSON.stringify({ ...answer, model: "__KEY__" }).replace(
+      "__KEY__",
+      escapedKey,
+    );
+    mockFetch(async () => new Response(escapedBody));
+    const escapedError = await evaluate(input, config).catch((caught: unknown) => caught);
+    expect(escapedError).toMatchObject({ reason: "invalid-response" });
+    expect(String(escapedError)).not.toContain(config.apiKey);
   });
   it("requires prepared credentials instead of an ambient key or unresolved reference", async () => {
     vi.stubEnv("TYPESAFE_API_KEY", "unused-synthetic-key");
@@ -123,6 +132,18 @@ describe("bounded contracts", () => {
     const error = await evaluate(value, config).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).not.toMatch(/private state|private ID/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("enforces the original 4 MiB input limit on local Kev before criteria conversion", async () => {
+    const fetch = mockFetch(vi.fn());
+    const oversizedLocalInput = {
+      model: "kev-latest",
+      state: "a".repeat(MAX_JSON_BYTES),
+      questions: { q: { type: "score", criteria: [null, null] } },
+    };
+    await expect(
+      evaluate(oversizedLocalInput, { baseUrl: "http://127.0.0.1:8009", timeoutMs: 1000 }),
+    ).rejects.toMatchObject({ reason: "unsupported-input" });
     expect(fetch).not.toHaveBeenCalled();
   });
   it.each([
