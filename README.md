@@ -17,21 +17,42 @@ copyright notice when maintaining or redistributing this fork.
 
 ## Overview
 
-The upstream plugin provides typed decisions with hosted TypeSafe AI Jev models
+This plugin provides typed decisions with hosted TypeSafe AI Jev models
 or a local Kev System One server.
 It provides Choice, Score, and Boolean judgments through OpenClaw's shared
 decision-model API. Core supplies the provider-neutral `decision_evaluate` agent
 tool when the agent has an effective `decisionModel` selection, subject to normal
 tool policy and harness capabilities. No separate tool enablement is required.
 
-This fork targets OpenClaw **2026.12.10**.
+## Official registry install (upstream only)
+
+Use this command to install the official OpenClaw distribution.
 
 ```sh
 openclaw plugins install @openclaw/typesafe
 ```
 
-The ClawHub install spec is `clawhub:@openclaw/typesafe`. First publication is
-pending a supporting release. Enable the plugin, configure a protected TypeSafe credential, and select
+The official ClawHub install spec is `clawhub:@openclaw/typesafe`. For setup of
+the official package, see the [upstream TypeSafe AI guide](https://docs.openclaw.ai/plugins/typesafe).
+
+## Install the fork from source
+
+The fork targets OpenClaw **2026.12.10** and loads the built `dist/index.js`
+entry. Use the pnpm release declared in `package.json`.
+
+```sh
+git clone https://github.com/ani6439walc/openclaw-plugin-typesafe.git
+cd openclaw-plugin-typesafe
+pnpm install --frozen-lockfile
+pnpm build
+openclaw plugins install --link .
+```
+
+The linked installation uses this checkout. Rebuild after changing source files.
+
+## Configure the fork
+
+For hosted Jev, enable the plugin, configure a protected TypeSafe credential, and select
 `typesafe/jev-latest` as your agent's `decisionModel`. With that selection,
 `decision_evaluate` sends supplied evidence to TypeSafe AI and incurs its normal
 usage charges. Other providers route evidence according to their own configuration.
@@ -42,26 +63,10 @@ server's loopback origin, such as `http://127.0.0.1:8009`, omit `apiKey`, and se
 Start the server separately with your chosen checkpoint; the decision-model
 selection labels requests and does not download or load a model.
 
-See the [TypeSafe AI setup guide](https://docs.openclaw.ai/plugins/typesafe) and
-[decision-model documentation](https://docs.openclaw.ai/concepts/decision-models)
-for configuration, rubrics, and API semantics.
+See the [decision-model documentation](https://docs.openclaw.ai/concepts/decision-models)
+for rubrics and API semantics.
 
-## Standalone fork and local development
-
-This repository maintains TypeSafe as a standalone OpenClaw plugin. It targets
-OpenClaw 2026.12.10 and loads the built `dist/index.js` entry. Use the pnpm release
-declared in `package.json`.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm format
-pnpm test
-pnpm build
-pnpm test:plugin-loader
-```
-
-## Custom System One provider
+### Custom System One provider
 
 Configure the endpoint and its credential directly in the plugin settings.
 No `models.providers.typesafe` entry is required:
@@ -114,7 +119,17 @@ response-size limits, and strict answer validation. Custom API roots bypass
 ambient `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` settings; default hosted
 requests retain trusted environment-proxy handling.
 
-## GitHub checks
+## Local development and GitHub checks
+
+From the fork checkout, run:
+
+```sh
+pnpm typecheck
+pnpm format
+pnpm test
+pnpm build
+pnpm test:plugin-loader
+```
 
 CI runs formatting, type checks, Vitest, build, loader checks, and a package dry
 run on Node.js 24 and 26 for PRs targeting `main` and pushes to `main`.

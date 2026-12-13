@@ -26,9 +26,17 @@ TypeSafe registers a provider for OpenClaw's shared decision-model API. See the
 
 This fork started with the complete 24-file import (`e8b98df`) of
 [OpenClaw v2026.10.5 `extensions/typesafe`][upstream] at
-`1b58cb9a1b4f4353e1add63c8506db4d890962e8`. OpenClaw 2026.12.10 ships
-without a bundled TypeSafe plugin. Preserve the OpenClaw Foundation copyright
-notice in [LICENSE](LICENSE).
+`1b58cb9a1b4f4353e1add63c8506db4d890962e8`. Preserve the OpenClaw Foundation
+copyright notice in [LICENSE](LICENSE).
+
+The fork's current host and plugin SDK pin is `2026.12.10` in
+[`package.json`](package.json). The fork uses `DecisionProviderV1` in
+[`src/decisions.ts`](src/decisions.ts) and reads custom endpoints from
+`plugins.entries.typesafe.config`. The [official 2026.12.10 adapter][upstream-2026-12-10]
+at `0f68edcaed4adacaf1ce2df4d887bf603949b664` uses `DecisionProviderV2`.
+Its plugin `baseUrl` accepts a loopback origin for Kev, and custom remote
+endpoints use `models.providers.typesafe`. Porting V2 is a separate
+implementation change.
 
 1. On each OpenClaw or TypeSafe upgrade, check `openclaw/openclaw`
    `extensions/typesafe` and the official `@openclaw/typesafe` package for new
@@ -40,6 +48,7 @@ notice in [LICENSE](LICENSE).
    or PR. Update the README too wherever it records that baseline.
 
 [upstream]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
+[upstream-2026-12-10]: https://github.com/openclaw/openclaw/tree/0f68edcaed4adacaf1ce2df4d887bf603949b664/extensions/typesafe
 
 ## Local verification
 
