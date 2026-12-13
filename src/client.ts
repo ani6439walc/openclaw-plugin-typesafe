@@ -40,12 +40,22 @@ import {
 
 const IMAGE_OPT_IN_HEADER = "TypeSafe-Danger-Zone-Images";
 const API_BASE_URL = `${HOSTED_ORIGIN}/v1`;
+const ANONYMOUS_HTTP_HEADERS = new Set([
+  "accept",
+  "accept-language",
+  "content-type",
+  "user-agent",
+  "x-request-id",
+  "x-correlation-id",
+  "traceparent",
+  "tracestate",
+]);
 const unsupported = { status: "unavailable", reason: "unsupported-input" } as const;
 const transportUnavailable = { status: "unavailable", reason: "transport" } as const;
 const invalidResponse = { status: "unavailable", reason: "invalid-response" } as const;
 
 /** The shared executor cannot accept a loopback-only DNS lookup in OpenClaw 2026.12.10. */
-async function evaluateLegacyKev(
+async function evaluateDirectLoopback(
   context: DecisionProviderContextV2,
   route: DecisionHttpRoute<ProviderDecisionOutcomeV2>,
   url: URL,
@@ -61,11 +71,20 @@ async function evaluateLegacyKev(
     return transportUnavailable;
   }
   try {
+    const requireDirectTransport = () => {
+      // In OpenClaw 2026.12.10, managed proxy can take precedence over direct dispatch.
+      if (process.env.OPENCLAW_PROXY_ACTIVE === "1") {
+        throw new Error("Direct TypeSafe loopback requests require unmanaged transport.");
+      }
+    };
+    requireDirectTransport();
     const guarded = await fetchWithSsrFGuard({
       url: `${route.baseUrl}/${route.endpointPath}`,
       signal,
       timeoutMs,
       maxRedirects: 0,
+      beforeRequest: requireDirectTransport,
+      capture: false,
       outboundHttpFamily: "provider",
       auditContext: "typesafe-decisions",
       policy: { allowedOrigins: [url.origin] },
@@ -86,9 +105,11 @@ async function evaluateLegacyKev(
           return { status: "unavailable", reason: "authentication" };
         case 429: {
           const milliseconds = response.headers.get("retry-after-ms")?.trim();
-          const retryAfterMs = milliseconds
-            ? Number(milliseconds)
-            : (parseRetryAfterHeaderSeconds(response.headers.get("retry-after")) ?? NaN) * 1000;
+          const delayMs = milliseconds ? Number(milliseconds) : NaN;
+          const retryAfterMs =
+            Number.isFinite(delayMs) && delayMs >= 0
+              ? delayMs
+              : (parseRetryAfterHeaderSeconds(response.headers.get("retry-after")) ?? NaN) * 1000;
           return {
             status: "unavailable",
             reason: "rate-limited",
@@ -223,11 +244,12 @@ export async function evaluateTypeSafeDecision(
   if (legacyKev && !loopback) {
     return transportUnavailable;
   }
-  if (!legacyKev && (loopback || url.protocol === "https:")) {
+  if (!legacyKev && url.protocol === "https:") {
     return evaluateDecisionHttp(boundedContext, route);
   }
 
-  const authOverride = getModelProviderRequestTransport(context.model)?.auth;
+  const request = getModelProviderRequestTransport(context.model);
+  const authOverride = request?.auth;
   const useDefaultAuth = !authOverride || authOverride.mode === "provider-default";
   let headers: Headers;
   try {
@@ -249,18 +271,21 @@ export async function evaluateTypeSafeDecision(
   } catch {
     return transportUnavailable;
   }
-  if (legacyKev) {
-    return evaluateLegacyKev(boundedContext, route, url, headers);
+  // Unknown header names can carry credentials. Exempt only recognized metadata.
+  const carriesCredential =
+    !useDefaultAuth ||
+    [...headers].some(
+      ([name, value]) =>
+        !ANONYMOUS_HTTP_HEADERS.has(name) &&
+        !(name === "typesafe-danger-zone-long-context" && /^(true|false)$/.test(value)),
+    );
+  if (legacyKev || (loopback && carriesCredential)) {
+    if (request?.proxy) {
+      return transportUnavailable;
+    }
+    return evaluateDirectLoopback(boundedContext, route, url, headers);
   }
-
-  // Configured headers can carry arbitrary credentials. Exempt only known non-secret values.
-  const carriesCredential = [...headers].some(
-    ([name, value]) =>
-      value &&
-      !((name === "accept" || name === "content-type") && value === "application/json") &&
-      !(name === "typesafe-danger-zone-long-context" && /^(true|false)$/.test(value)),
-  );
-  if (!useDefaultAuth || carriesCredential) {
+  if (carriesCredential) {
     return transportUnavailable;
   }
 

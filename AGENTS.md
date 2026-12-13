@@ -9,7 +9,8 @@ TypeSafe registers a provider for OpenClaw's shared decision-model API. See the
   (`contractVersion: 2`). [src/decisions.ts](src/decisions.ts) binds the configured
   route and catalog facts, then loads the client on first evaluation.
 - [src/client.ts](src/client.ts) uses the SDK's `evaluateDecisionHttp` executor
-  for hosted and custom providers, and its guarded fetch for legacy Kev.
+  for hosted and custom providers, with SDK guarded fetch for legacy Kev and
+  credential-bearing loopback HTTP.
   [src/decision-codec.ts](src/decision-codec.ts) handles System One request and
   answer adaptation, including referenced PNG and JPEG assets for supported hosted Jev models.
 - Custom System One endpoints and their SecretRefs use `models.providers.typesafe`.
@@ -43,10 +44,14 @@ copyright notice in [LICENSE](LICENSE).
 - System One Boolean responses may include optional `noul.confidence` in
   `[0, 1]` for providers such as Bifrost Gemini Decision 1. OpenClaw still reads
   the Noul probability as `probabilityTrue`.
-- Non-loopback System One requests require HTTPS when the effective request
-  carries credentials, including prepared auth overrides and credential headers.
-- Legacy Kev connects directly, bypasses ambient HTTP(S) proxies, and pins
-  `localhost` to IPv4 and IPv6 loopback addresses.
+- Non-loopback System One requests require HTTPS for credentials, auth overrides,
+  or unrecognized headers. Anonymous HTTP permits `Accept`, `Accept-Language`,
+  `Content-Type`, `User-Agent`, `X-Request-ID`, `X-Correlation-ID`, `Traceparent`,
+  `Tracestate`, and `TypeSafe-Danger-Zone-Long-Context` with `true` or `false`.
+- Legacy Kev and credential-bearing loopback HTTP use direct guarded fetch with
+  `localhost` pinned to IPv4 and IPv6 loopback. They ignore ambient HTTP(S) proxy
+  variables and return `unavailable` before dispatch while OpenClaw's managed
+  proxy is active or when the prepared route specifies a proxy.
 
 Retire both transport guards once the shared SDK provides them. Recheck the
 schema patch after a compatible release fixes [Bifrost #11229][bifrost-issue]
