@@ -1,7 +1,7 @@
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { ConfigSchema } from "./config.js";
 import { resolveRuntimeConfig } from "./credentials.js";
-import { createDecisionProvider } from "./decisions.js";
+import { createPreparedDecisionProvider } from "./decisions.js";
 
 export default definePluginEntry({
   id: "typesafe",
@@ -10,7 +10,7 @@ export default definePluginEntry({
   configSchema: { jsonSchema: { ...ConfigSchema } },
   register(api) {
     api.registerDecisionProvider(
-      createDecisionProvider(() => resolveRuntimeConfig(api.runtime.config.current())),
+      createPreparedDecisionProvider(() => resolveRuntimeConfig(api.runtime.config.current())),
     );
   },
 });

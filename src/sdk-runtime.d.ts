@@ -1,18 +1,23 @@
-// Narrow declarations for exports still missing .d.ts files in OpenClaw 2026.12.10.
-// Signatures originally checked against the v2026.10.5 source tag.
-// Retain until the SDK publishes matching declarations.
-declare module "openclaw/plugin-sdk/fetch-runtime" {
-  import type { fetchWithSsrFGuard } from "openclaw/plugin-sdk/ssrf-runtime";
-  type GuardedFetchOptions = Parameters<typeof fetchWithSsrFGuard>[0];
-  export function responseWithRelease(response: Response, release: () => Promise<void>): Response;
-  export function shouldUseEnvHttpProxyForUrl(targetUrl: string, env?: NodeJS.ProcessEnv): boolean;
-  export function withTrustedEnvProxyGuardedFetchMode(
-    params: Omit<GuardedFetchOptions, "mode">,
-  ): GuardedFetchOptions;
+// Only the SDK exports used here whose public declarations are absent in OpenClaw 2026.12.10.
+declare module "openclaw/plugin-sdk/model-ref-parse" {
+  export function findNormalizedProviderValue<T>(
+    entries: Record<string, T> | undefined,
+    provider: string,
+  ): T | undefined;
 }
-declare module "openclaw/plugin-sdk/retry-runtime" {
-  export function parseRetryAfterHeaderSeconds(
-    value: string | null | undefined,
-    now?: number,
-  ): number | undefined;
+
+declare module "openclaw/plugin-sdk/provider-http" {
+  import type { OpenClawConfig } from "openclaw/plugin-sdk/plugin-entry";
+  import type { ModelRequestHeaders } from "openclaw/plugin-sdk/provider-request-headers";
+
+  type Provider = NonNullable<NonNullable<OpenClawConfig["models"]>["providers"]>[string];
+
+  export function resolveProviderRequestHeaders(params: {
+    provider: string;
+    baseUrl?: string;
+    callerHeaders?: ModelRequestHeaders;
+    defaultHeaders?: ModelRequestHeaders;
+    precedence?: "caller-wins" | "defaults-win";
+    request?: Provider["request"];
+  }): ModelRequestHeaders | undefined;
 }

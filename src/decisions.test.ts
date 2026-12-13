@@ -1,188 +1,133 @@
-import assert from "node:assert/strict";
-import type { DecisionBatch } from "openclaw/plugin-sdk/decisions";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { evaluate } from "./client.js";
-import { createDecisionProvider } from "./decisions.js";
-import { EvaluationError } from "./errors.js";
-vi.mock("./client.js", { spy: true });
-const batch: DecisionBatch = {
-  state: "synthetic",
-  questions: { b: { type: "boolean" } },
-};
-const context = () => ({
-  model: "jev-agent-selected",
-  agentId: "research",
-  signal: new AbortController().signal,
-  deadlineMonotonicMs: performance.now() + 500,
-});
+import type { DecisionProviderContextV2 } from "openclaw/plugin-sdk/decisions";
+import { expect, it } from "vitest";
+import manifest from "../openclaw.plugin.json" with { type: "json" };
+import type { RuntimeConfig } from "./config.js";
+import { createPreparedDecisionProvider } from "./decisions.js";
+
+type ProviderConfig = NonNullable<RuntimeConfig["providerConfig"]>;
+type Decision = NonNullable<
+  NonNullable<DecisionProviderContextV2["model"]["inference"]>["decision"]
+>;
 const config = { apiKey: "synthetic-key", timeoutMs: 2000 };
-beforeEach(() => {
-  vi.mocked(evaluate).mockReset();
+const hosted = "https://api.typesafe.ai/v1";
+const pinned = manifest.modelCatalog.providers.typesafe.models.find(
+  (model) => model.id === "jev-1.13.0",
+)!;
+const row = (decision: Decision, id = pinned.id) => ({
+  provider: "typesafe",
+  id,
+  name: id === pinned.id ? pinned.name : id,
+  ...(id === pinned.id ? { baseUrl: pinned.baseUrl } : {}),
+  inference: { chat: false as const, decision },
 });
-afterEach(() => vi.unstubAllGlobals());
-describe("host decision adapter", () => {
-  const apiBaseUrl = "https://decision.example/typesafe/v1";
-  const geminiModels = ["gemini-decision-1", "gemini/gemini-decision-1"];
-  const scoreCriteria = [
-    "No evidence",
-    "Unverified claim",
-    { evidence: ["One direct signal"], exclusions: null },
-    "Limited coverage",
-    "Partial coverage",
-    "Moderate coverage",
-    "Adequate coverage",
-    "Strong coverage",
-    "Near-complete coverage",
-    "Complete coverage",
-  ];
-  const scoreAnswer = {
-    type: "score",
-    score: 6.875,
-    confidence: 0.91,
-    probabilities: {
-      "0": 0.01,
-      "1": 0.02,
-      "2": 0.03,
-      "3": 0.04,
-      "4": 0.05,
-      "5": 0.07,
-      "6": 0.12,
-      "7": 0.16,
-      "8": 0.22,
-      "9": 0.28,
-    },
-    legend: Object.fromEntries(scoreCriteria.entries()),
+const facts: Decision = {
+  protocol: "typesafe-systemone",
+  input: ["text", "image"],
+  limits: {
+    maxRequestTokens: 64000,
+    maxStateAndQuestionTokens: 32000,
+    image: { maxBytes: 4194304, mimeTypes: ["image/png", "image/jpeg"], remoteUrls: false },
+  },
+  billing: { unit: "tokens", source: "provider-docs", usdPerMillion: { input: 0.042, output: 0 } },
+};
+const {
+  maxRequestTokens: _request,
+  maxStateAndQuestionTokens: _question,
+  ...imageLimits
+} = facts.limits!;
+const unlimited = { ...facts, limits: imageLimits };
+const { billing: _billing, limits: _limits, ...customFacts } = facts;
+const unbound = { ...customFacts, input: ["text" as const] };
+const runtime = (overrides: Partial<ProviderConfig> = {}): RuntimeConfig => ({
+  ...config,
+  providerConfig: { baseUrl: hosted, models: [], ...overrides },
+});
+const unresolved = { source: "env" as const, provider: "default", id: "UNRESOLVED_HEADER" };
+const auth = { mode: "authorization-bearer" as const, token: unresolved };
+const enabled = { "TYPESAFE-DANGER-ZONE-LONG-CONTEXT": "true" };
+const disabled = { "typesafe-danger-zone-long-context": "false" };
+const model: ProviderConfig["models"][number] = {
+  id: pinned.id,
+  name: pinned.name,
+  reasoning: false,
+  input: ["text"],
+  contextWindow: 4096,
+  maxTokens: 256,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  headers: enabled,
+};
+function catalog(settings: RuntimeConfig, entries = [row(facts)]) {
+  const provider = createPreparedDecisionProvider(() => settings).provider!;
+  return { provider, rows: provider.augmentModelCatalog!({ env: {}, entries }) };
+}
+
+it.each([
+  {
+    provider: "openrouter",
+    modelId: "deepseek/deepseek-v4.1-flash-1017",
+    baseUrl: "https://openrouter.ai/api/v1",
+  },
+  { provider: "openai", modelId: "gpt-4o-mini", baseUrl: "https://api.openai.com/v1" },
+])("leaves $provider transport unchanged", ({ provider, modelId, baseUrl }) => {
+  const { normalizeTransport } = createPreparedDecisionProvider(() => config).provider!;
+  expect(
+    normalizeTransport?.({
+      provider,
+      modelId,
+      api: "openai-completions",
+      baseUrl,
+    }),
+  ).toBeUndefined();
+});
+
+it.each<[RuntimeConfig, Decision, string?]>([
+  [config, facts, hosted],
+  [runtime({ baseUrl: "https://api.typesafe.ai" }), facts, hosted],
+  [runtime({ baseUrl: "https://api.typesafe.ai/v1/" }), facts, hosted],
+  [{ baseUrl: "http://127.0.0.1:8765", timeoutMs: 2000 }, unbound, "http://127.0.0.1:8765/v1"],
+  [
+    runtime({ baseUrl: "https://systemone.fixture.invalid/v1" }),
+    unbound,
+    "https://systemone.fixture.invalid/v1",
+  ],
+  [
+    runtime({ baseUrl: "https://api.typesafe.ai/custom/v1" }),
+    unbound,
+    "https://api.typesafe.ai/custom/v1",
+  ],
+  [runtime({ headers: enabled }), unlimited],
+  [runtime({ headers: disabled, models: [model] }), unlimited],
+  [runtime({ headers: disabled, request: { headers: enabled } }), unlimited],
+  [runtime({ headers: { "TypeSafe-Danger-Zone-Long-Context": unresolved } }), unlimited],
+  [runtime({ headers: enabled, request: { headers: disabled } }), facts],
+  [runtime({ headers: { "x-api-key": unresolved }, request: { auth } }), facts],
+])("binds catalog facts to route and effective headers %j", async (settings, expected, baseUrl) => {
+  const { provider, rows } = catalog(settings);
+  expect((await rows)?.[0]?.inference?.decision).toEqual(expected);
+  if (baseUrl) {
+    expect(provider.normalizeTransport?.({ provider: "typesafe", modelId: model.id })).toEqual({
+      baseUrl,
+    });
+  }
+});
+
+it("preserves native catalog rows, enriches V1, and unbinds only hosted facts", async () => {
+  const decision: Decision = {
+    ...facts,
+    billing: { unit: "requests", source: "provider-catalog" },
+    limits: { ...facts.limits, maxQuestions: 12 },
   };
-
-  it.each(geminiModels)("preserves mixed answers and zero output tokens for %s", async (model) => {
-    const routerBatch: DecisionBatch = {
-      ...batch,
-      questions: {
-        ...batch.questions,
-        c: { type: "choice", criteria: { 保留: null, "跳過 ⏭": null } },
-        s: { type: "score", criteria: ["Low", "High"] },
-        s10: { type: "score", criteria: scoreCriteria },
-      },
-    };
-    const choice = {
-      type: "choice",
-      choice: "保留",
-      confidence: 0.7,
-      probabilities: { 保留: 0.8, "跳過 ⏭": 0.2 },
-    };
-    const response = {
-      model,
-      answers: {
-        b: { type: "noul", noul: 0.6, confidence: 0.9 },
-        c: choice,
-        s: {
-          type: "score",
-          score: 0.75,
-          confidence: 0.8,
-          probabilities: { 0: 0.25, 1: 0.75 },
-          legend: { 0: "Low", 1: "High" },
-        },
-        s10: scoreAnswer,
-      },
-      usage: { input_tokens: 12, output_tokens: 0 },
-    };
-    const fetch = vi.fn(
-      async (_url: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(JSON.stringify(response)),
-    );
-    vi.stubGlobal("fetch", fetch);
-    const provider = createDecisionProvider(() => ({ apiBaseUrl, timeoutMs: 1000 }));
-
-    await expect(provider.evaluate(routerBatch, { ...context(), model })).resolves.toStrictEqual({
-      status: "ok",
-      result: {
-        model,
-        answers: {
-          b: { type: "boolean", probabilityTrue: 0.6 },
-          c: choice,
-          s: { type: "score", score: 0.75, confidence: 0.8, probabilities: [0.25, 0.75] },
-          s10: {
-            type: "score",
-            score: 6.875,
-            confidence: 0.91,
-            probabilities: [0.01, 0.02, 0.03, 0.04, 0.05, 0.07, 0.12, 0.16, 0.22, 0.28],
-          },
-        },
-        usage: { inputTokens: 12, outputTokens: 0 },
-      },
-    });
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch.mock.calls[0]?.[0]).toBe(`${apiBaseUrl}/systemone`);
-    const body = fetch.mock.calls[0]?.[1]?.body;
-    assert(typeof body === "string");
-    expect(JSON.parse(body)).toEqual({
-      ...routerBatch,
-      questions: { ...routerBatch.questions, b: { type: "noul" } },
-      model,
-    });
-  });
-
-  const { "9": _lastBucket, ...incompleteProbabilities } = scoreAnswer.probabilities;
-  it.each([
-    {
-      issue: "a missing probability bucket",
-      answer: { ...scoreAnswer, probabilities: incompleteProbabilities },
-    },
-    { issue: "the wrong answer type", answer: { type: "noul", noul: 0.6, confidence: 0.9 } },
-  ])("reports invalid-response for a Gemini score with $issue", async ({ answer }) => {
-    const model = "gemini-decision-1";
-    const response = {
-      model,
-      answers: { s: answer },
-      usage: { input_tokens: 12, output_tokens: 0 },
-    };
-    const fetch = vi.fn(async () => new Response(JSON.stringify(response)));
-    vi.stubGlobal("fetch", fetch);
-    const provider = createDecisionProvider(() => ({ apiBaseUrl, timeoutMs: 2000 }));
-
-    await expect(
-      provider.evaluate(
-        { state: batch.state, questions: { s: { type: "score", criteria: scoreCriteria } } },
-        { ...context(), model },
-      ),
-    ).resolves.toEqual({ status: "unavailable", reason: "invalid-response" });
-    expect(fetch).toHaveBeenCalledOnce();
-  });
-
-  it("does not convert caller cancellation or implementation errors into fallback", async () => {
-    const controller = new AbortController();
-    vi.mocked(evaluate).mockImplementation(async () => {
-      controller.abort(new Error("caller closed"));
-      throw new EvaluationError("cancelled", "transport");
-    });
-    await expect(
-      createDecisionProvider(() => config).evaluate(batch, {
-        ...context(),
-        signal: controller.signal,
-      }),
-    ).rejects.toThrow("caller closed");
-    vi.mocked(evaluate).mockRejectedValue(new Error("private detail"));
-    const failure = createDecisionProvider(() => config).evaluate(batch, context());
-    await expect(failure).rejects.toMatchObject({
-      name: "Error",
-      message: "TypeSafe decision adapter contract failure.",
-    });
-    await expect(failure).rejects.not.toHaveProperty("cause");
-  });
-
-  it("degrades gracefully when runtime configuration is invalid while honoring caller abort", async () => {
-    const provider = createDecisionProvider(() => {
-      throw new Error("Invalid TypeSafe configuration; check plugin Settings.");
-    });
-    expect(provider.isReady?.()).toBe(false);
-    await expect(provider.evaluate(batch, context())).resolves.toEqual({
-      status: "unavailable",
-      reason: "credentials-unavailable",
-    });
-    const controller = new AbortController();
-    controller.abort(new Error("caller closed"));
-    await expect(
-      provider.evaluate(batch, { ...context(), signal: controller.signal }),
-    ).rejects.toThrow("caller closed");
+  const native = row({ ...facts, protocol: "pinned" }, "pinned");
+  const { rows } = catalog(runtime({ baseUrl: "https://systemone.fixture.invalid/v1" }), [
+    row(decision),
+    native,
+    row({ protocol: "decision-v1", input: ["text"] }, "legacy"),
+  ]);
+  const result = await rows;
+  expect(result?.[1]).toEqual(native);
+  expect(result?.[2]?.inference?.decision?.protocol).toBe("typesafe-systemone");
+  expect(result?.[0]?.inference).toEqual({
+    chat: false,
+    decision: { ...decision, input: ["text"], limits: { maxQuestions: 12 } },
   });
 });
