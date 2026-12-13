@@ -45,13 +45,17 @@ copyright notice in [LICENSE](LICENSE).
   `[0, 1]` for providers such as Bifrost Gemini Decision 1. OpenClaw still reads
   the Noul probability as `probabilityTrue`.
 - Non-loopback System One requests require HTTPS for credentials, auth overrides,
-  or unrecognized headers. Anonymous HTTP permits `Accept`, `Accept-Language`,
-  `Content-Type`, `User-Agent`, `X-Request-ID`, `X-Correlation-ID`, `Traceparent`,
-  `Tracestate`, and `TypeSafe-Danger-Zone-Long-Context` with `true` or `false`.
+  unrecognized headers, or headers whose source cannot be verified. Anonymous
+  HTTP accepts built-in non-authentication headers and verified literal strings
+  from the authored configuration for `Accept`, `Accept-Language`, `Content-Type`,
+  `User-Agent`, `X-Request-ID`, `X-Correlation-ID`, `Traceparent`, `Tracestate`,
+  and `TypeSafe-Danger-Zone-Long-Context` with `true` or `false`. SecretRefs and
+  environment substitutions require HTTPS, even after the host resolves them.
 - Legacy Kev and credential-bearing loopback HTTP use direct guarded fetch with
   `localhost` pinned to IPv4 and IPv6 loopback. They ignore ambient HTTP(S) proxy
   variables and return `unavailable` before dispatch while OpenClaw's managed
-  proxy is active or when the prepared route specifies a proxy.
+  proxy is active, when the prepared route specifies a proxy, or when it
+  explicitly sets `allowPrivateNetwork: false`.
 
 Retire both transport guards once the shared SDK provides them. Recheck the
 schema patch after a compatible release fixes [Bifrost #11229][bifrost-issue]

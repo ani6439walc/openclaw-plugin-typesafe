@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { getModelProviderRequestTransport } from "openclaw/plugin-sdk/agent-harness-runtime";
 import {
   encodeSystemOneQuestions,
@@ -8,12 +9,19 @@ import {
   evaluateDecisionHttp,
   type DecisionHttpRoute,
 } from "openclaw/plugin-sdk/decisions-http-runtime";
+import { findNormalizedProviderValue } from "openclaw/plugin-sdk/model-ref-parse";
 import {
   createProviderCredentialMatcher,
   readProviderJsonResponse,
   resolveProviderHttpRequestConfigWithOriginTrust,
 } from "openclaw/plugin-sdk/provider-http";
 import { parseRetryAfterHeaderSeconds } from "openclaw/plugin-sdk/retry-runtime";
+import {
+  getRuntimeConfigSnapshot,
+  getRuntimeConfigSourceSnapshot,
+  selectApplicableRuntimeConfig,
+} from "openclaw/plugin-sdk/runtime-config-snapshot";
+import { coerceSecretRef } from "openclaw/plugin-sdk/secret-input";
 import { fetchWithSsrFGuard } from "openclaw/plugin-sdk/ssrf-runtime";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import {
@@ -53,6 +61,84 @@ const ANONYMOUS_HTTP_HEADERS = new Set([
 const unsupported = { status: "unavailable", reason: "unsupported-input" } as const;
 const transportUnavailable = { status: "unavailable", reason: "transport" } as const;
 const invalidResponse = { status: "unavailable", reason: "invalid-response" } as const;
+
+async function hasLiteralPreparedHeaders(
+  context: DecisionProviderContextV2,
+  headers: Headers,
+): Promise<boolean> {
+  // Accept and Content-Type supplied by this client need no configured provenance.
+  const configuredNames = Object.keys(context.model.headers ?? {}).filter((name) =>
+    headers.has(name),
+  );
+  if (configuredNames.length === 0) {
+    return true;
+  }
+  const active = getRuntimeConfigSnapshot();
+  const source = getRuntimeConfigSourceSnapshot();
+  if (!active || !source) {
+    return false;
+  }
+  const provider = (config: DecisionProviderContextV2["config"]) =>
+    findNormalizedProviderValue(config.models?.providers, "typesafe");
+  if (!isDeepStrictEqual(provider(context.config), provider(active))) {
+    return false;
+  }
+  try {
+    // The published source has already undergone env substitution. Read the authored
+    // values without applying file changes, then bind them to the published source.
+    const { readConfigFileSnapshot } = await import("openclaw/plugin-sdk/health");
+    const { valid, authoredConfig, sourceConfig } = await readConfigFileSnapshot({
+      observe: false,
+      isolateEnv: true,
+      recoverSuspicious: false,
+    });
+    if (
+      !valid ||
+      !authoredConfig ||
+      getRuntimeConfigSnapshot() !== active ||
+      getRuntimeConfigSourceSnapshot() !== source ||
+      selectApplicableRuntimeConfig({
+        inputConfig: sourceConfig,
+        runtimeConfig: active,
+        runtimeSourceConfig: source,
+      }) !== active
+    ) {
+      return false;
+    }
+    const authored = provider(authoredConfig);
+    const modelId = context.model.id;
+    const models = authored?.models?.filter(({ id }) =>
+      [modelId, `typesafe/${modelId}`].includes(id.trim()),
+    );
+    if (models && models.length > 1) {
+      return false;
+    }
+    const literals = new Map<string, unknown>();
+    for (const layer of [authored?.headers, models?.[0]?.headers, authored?.request?.headers]) {
+      const names = new Set<string>();
+      for (const [name, value] of Object.entries(layer ?? {})) {
+        const normalized = name.trim().toLowerCase();
+        if (names.has(normalized)) {
+          return false;
+        }
+        names.add(normalized);
+        literals.set(normalized, value);
+      }
+    }
+    return configuredNames.every((name) => {
+      const value = literals.get(name.toLowerCase());
+      return (
+        typeof value === "string" &&
+        !value.includes("${") &&
+        !coerceSecretRef(value) &&
+        value.trim() === headers.get(name)
+      );
+    });
+  } catch {
+    context.signal.throwIfAborted();
+    return false;
+  }
+}
 
 /** The shared executor cannot accept a loopback-only DNS lookup in OpenClaw 2026.12.10. */
 async function evaluateDirectLoopback(
@@ -280,12 +366,15 @@ export async function evaluateTypeSafeDecision(
         !(name === "typesafe-danger-zone-long-context" && /^(true|false)$/.test(value)),
     );
   if (legacyKev || (loopback && carriesCredential)) {
-    if (request?.proxy) {
+    if (request?.proxy || request?.allowPrivateNetwork === false) {
       return transportUnavailable;
     }
     return evaluateDirectLoopback(boundedContext, route, url, headers);
   }
   if (carriesCredential) {
+    return transportUnavailable;
+  }
+  if (!loopback && !(await hasLiteralPreparedHeaders(context, headers))) {
     return transportUnavailable;
   }
 
