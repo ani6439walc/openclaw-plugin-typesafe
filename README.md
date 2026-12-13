@@ -12,10 +12,7 @@ OpenClaw supplies the `decision_evaluate` tool when an agent has an effective
 ## Fork provenance and version
 
 This standalone fork targets OpenClaw `2026.12.10` and uses the prepared Decision V2
-API (`contractVersion: 2`). It keeps one runtime patch. System One Boolean
-answers may include `noul.confidence` from 0 to 1, as returned by Bifrost's
-Gemini Decision 1. Hosted Jev answers without that field still work, and
-OpenClaw receives the same Boolean probability in either case.
+API (`contractVersion: 2`).
 
 - **Initial upstream import** preserved all 24 files from
   [OpenClaw v2026.10.5][initial] at `1b58cb9a1b4f4353e1add63c8506db4d890962e8`.
@@ -25,10 +22,21 @@ OpenClaw receives the same Boolean probability in either case.
   Upstream `main` at `b298844f1536393db2b36efb4cdf61aa5f68fa24` shares the same
   directory tree, `0756e44c4c478bc2c75ee69f0d8774711b05e434`.
 
-Once a compatible release delivers a fix for either [Bifrost #11229][bifrost-issue]
-or [OpenClaw #218109][openclaw-issue], verify the Boolean route with the official
-distribution and replace the fork with `@openclaw/typesafe`. Retain the OpenClaw
-Foundation copyright notice when maintaining or redistributing the fork.
+### Differences from upstream
+
+- System One Boolean answers may include optional `noul.confidence` from 0 to 1,
+  as returned by Bifrost's Gemini Decision 1. OpenClaw receives the same Boolean
+  probability regardless of that field.
+- System One endpoints outside loopback require HTTPS when the effective
+  request carries credentials, including auth overrides and credential headers.
+- Legacy Kev connects directly, bypasses ambient HTTP(S) proxies, and pins
+  `localhost` to IPv4 and IPv6 loopback addresses.
+
+Once the shared SDK provides both transport safeguards and a compatible release
+fixes [Bifrost #11229][bifrost-issue] or [OpenClaw #218109][openclaw-issue], verify
+the Boolean route with the official distribution and switch to `@openclaw/typesafe`.
+Retain the OpenClaw Foundation copyright notice when maintaining or redistributing
+the fork.
 
 ## Install the fork from source
 

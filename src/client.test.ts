@@ -1,3 +1,7 @@
+import dns from "node:dns/promises";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { attachModelProviderRequestTransport } from "openclaw/plugin-sdk/agent-harness-runtime";
 import type { DecisionProviderContextV2 } from "openclaw/plugin-sdk/decisions";
 import type { OpenClawConfig } from "openclaw/plugin-sdk/plugin-entry";
 import { getPreparedPluginSecretInput } from "openclaw/plugin-sdk/secret-input-runtime";
@@ -43,6 +47,8 @@ beforeEach(() => {
   vi.mocked(getPreparedPluginSecretInput).mockReturnValue({ revision: 1, value: "synthetic-key" });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -97,6 +103,82 @@ it("encodes local Kev requests, strips latency and never sends a hosted key", as
   expect(body).toEqual(kev(mixedFixture.localInput));
 });
 
+it("pins legacy Kev to direct localhost and honors a custom provider's explicit proxy", async () => {
+  const reachedKev = vi.fn();
+  const reachedProxy = vi.fn();
+  const server = createServer((request, reply) => {
+    reachedKev(request.url);
+    request.resume();
+    reply.setHeader("Content-Type", "application/json");
+    reply.end(JSON.stringify(kev(mixedFixture.localResponse)));
+  });
+  const proxy = createServer((_request, reply) => {
+    reachedProxy();
+    reply.writeHead(502).end();
+  }).on("connect", (_request, socket) => {
+    reachedProxy();
+    socket.destroy();
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    proxy.listen(0, "127.0.0.1");
+    await Promise.all([once(server, "listening"), once(proxy, "listening")]);
+    const port = (address: ReturnType<typeof server.address>) => {
+      if (!address || typeof address === "string") {
+        throw new Error("Expected an ephemeral loopback TCP port");
+      }
+      return address.port;
+    };
+    const proxyUrl = `http://127.0.0.1:${port(proxy.address())}`;
+    const proxyEnvNames = ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"];
+    for (const name of proxyEnvNames) {
+      vi.stubEnv(name, proxyUrl);
+    }
+    vi.stubEnv("no_proxy", "");
+    vi.stubEnv("NO_PROXY", "");
+    const lookup = vi.spyOn(dns, "lookup");
+    const baseUrl = `http://localhost:${port(server.address())}`;
+    await expect(
+      plugin({ baseUrl }).evaluate(batch, context("kev-latest", "typesafe-local")),
+    ).resolves.toEqual({ ...result, result: kev(result.result) });
+    expect(reachedKev).toHaveBeenCalledExactlyOnceWith("/v1/systemone");
+    expect(reachedProxy).not.toHaveBeenCalled();
+    expect(lookup.mock.calls.some(([hostname]) => hostname === "localhost")).toBe(false);
+
+    for (const name of proxyEnvNames) {
+      vi.stubEnv(name, "");
+    }
+    const request = {
+      allowPrivateNetwork: true,
+      proxy: { mode: "explicit-proxy", url: proxyUrl },
+    } as const;
+    const provider = registered({
+      models: {
+        providers: {
+          typesafe: { baseUrl: `https://127.0.0.1:${port(server.address())}`, request, models: [] },
+        },
+      },
+    });
+    const prepared = context(input.model, "typesafe-local");
+    const model = attachModelProviderRequestTransport(prepared.model, request);
+    await expect(provider.evaluate(batch, { ...prepared, model })).resolves.toEqual({
+      status: "unavailable",
+      reason: "transport",
+    });
+    expect(reachedProxy).toHaveBeenCalledOnce();
+    expect(reachedKev).toHaveBeenCalledOnce();
+  } finally {
+    await Promise.all(
+      [server, proxy].map(
+        (listener) =>
+          new Promise<void>((resolve) => {
+            listener.close(() => resolve());
+          }),
+      ),
+    );
+  }
+});
+
 it.each([-1, "15"])("rejects invalid local latency metadata %s", async (latency_ms) => {
   mockJsonResponse(kev({ ...mixedFixture.localResponse, latency_ms }));
   await expect(
@@ -113,13 +195,13 @@ it("refuses hosted dispatch for local Kev", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("omits the bearer when the configured provider disables its auth header", async () => {
+it("allows unauthenticated HTTP when the configured provider disables its auth header", async () => {
   const fetch = mockJsonResponse({ ...mixedFixture.localResponse, model: input.model });
   const provider = registered({
     models: {
       providers: {
         typesafe: {
-          baseUrl: "https://decision.example.com/v1",
+          baseUrl: "http://decision.example.com/v1",
           apiKey: "synthetic-key",
           authHeader: false,
           models: [],
@@ -129,9 +211,80 @@ it("omits the bearer when the configured provider disables its auth header", asy
   });
   await expect(provider.evaluate(batch, context())).resolves.toEqual(result);
   const { url, headers } = sent(fetch);
-  expect(url).toBe("https://decision.example.com/v1/systemone");
+  expect(url).toBe("http://decision.example.com/v1/systemone");
   expect(headers.has("authorization")).toBe(false);
 });
+
+it("rejects the configured provider bearer if the prepared URL is non-loopback HTTP", async () => {
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const provider = registered({
+    models: {
+      providers: {
+        typesafe: {
+          baseUrl: "https://decision.example.com/v1",
+          apiKey: "synthetic-key",
+          models: [],
+        },
+      },
+    },
+  });
+  const { model, ...prepared } = context();
+  const auth = provider.provider.resolveSyntheticAuth?.({ provider: "typesafe" });
+  expect(auth).toMatchObject({ apiKey: "synthetic-key", mode: "api-key" });
+  await expect(
+    provider.evaluate(batch, {
+      ...prepared,
+      auth: { ...prepared.auth, apiKey: auth?.apiKey },
+      model: { ...model, baseUrl: "http://decision.example.com/v1" },
+    }),
+  ).resolves.toEqual({ status: "unavailable", reason: "transport" });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    headers: { Authorization: "Bearer synthetic-override" },
+    auth: { mode: "authorization-bearer", token: "synthetic-override" } as const,
+  },
+  {
+    headers: { "X-Decision-Token": "synthetic-override" },
+    auth: { mode: "header", headerName: "X-Decision-Token", value: "synthetic-override" } as const,
+  },
+  { headers: { aUtHoRiZaTiOn: "Basic c3ludGhldGlj" } },
+])(
+  "rejects prepared HTTP auth headers and overrides before dispatch %#",
+  async ({ headers, auth }) => {
+    const fetch = mockJsonResponse(mixedFixture.localResponse);
+    const provider = registered({
+      models: {
+        providers: {
+          typesafe: { baseUrl: "http://decision.example.com", authHeader: false, models: [] },
+        },
+      },
+    });
+    const prepared = context(input.model, "typesafe-local");
+    const model = attachModelProviderRequestTransport({ ...prepared.model, headers }, { auth });
+    await expect(provider.evaluate(batch, { ...prepared, model })).resolves.toEqual({
+      status: "unavailable",
+      reason: "transport",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["127.0.0.1", "[::1]", "localhost"])(
+  "allows a configured provider bearer on HTTP loopback %s",
+  async (host) => {
+    const fetch = mockJsonResponse(mixedFixture.localResponse);
+    const baseUrl = `http://${host}:8009`;
+    const provider = registered({
+      models: { providers: { typesafe: { baseUrl, apiKey: "synthetic-key", models: [] } } },
+    });
+    await expect(provider.evaluate(batch, context())).resolves.toEqual(result);
+    expect(sent(fetch).url).toBe(`${baseUrl}/v1/systemone`);
+    expect(sent(fetch).headers.get("authorization")).toBe("Bearer synthetic-key");
+  },
+);
 
 it.each([
   { answers: { c: response.answers.c, s: response.answers.s } },

@@ -38,6 +38,11 @@ export type RuntimeConfig = {
 };
 export const HOSTED_ORIGIN = "https://api.typesafe.ai";
 
+/** Match the same loopback endpoints accepted by the legacy Kev config. */
+export function isSystemOneLoopback(url: URL): boolean {
+  return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+}
+
 /** Model providers configure the API root; origin-only System One URLs imply /v1. */
 export function providerBaseUrl(value: string | undefined): string {
   const parsed = value ? URL.parse(value) : null;

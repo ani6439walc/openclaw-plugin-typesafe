@@ -8,7 +8,8 @@ TypeSafe registers a provider for OpenClaw's shared decision-model API. See the
 - [src/index.ts](src/index.ts) registers the prepared Decision V2 provider
   (`contractVersion: 2`). [src/decisions.ts](src/decisions.ts) binds the configured
   route and catalog facts, then loads the client on first evaluation.
-- [src/client.ts](src/client.ts) uses the SDK's `evaluateDecisionHttp` executor.
+- [src/client.ts](src/client.ts) uses the SDK's `evaluateDecisionHttp` executor
+  for hosted and custom providers, and its guarded fetch for legacy Kev.
   [src/decision-codec.ts](src/decision-codec.ts) handles System One request and
   answer adaptation, including referenced PNG and JPEG assets for supported hosted Jev models.
 - Custom System One endpoints and their SecretRefs use `models.providers.typesafe`.
@@ -22,12 +23,6 @@ TypeSafe registers a provider for OpenClaw's shared decision-model API. See the
   The build copies both files into the flat `dist/` directory. Generation runs
   during maintenance and validation runs without code generation at runtime.
 - Response and `usage` metadata may be additive. The answer schema stays strict.
-  The only fork-specific runtime behavior is optional `noul.confidence` in
-  `[0, 1]` for System One responses such as Bifrost Gemini Decision 1. The host
-  Boolean result still uses the Noul probability as `probabilityTrue`.
-  Retire the fork after a compatible release fixes either [Bifrost #11229][bifrost-issue]
-  or [OpenClaw #218109][openclaw-issue]. See the [README](README.md) for the switch to
-  `@openclaw/typesafe`.
 
 ## Upstream tracking & provenance
 
@@ -43,13 +38,28 @@ copyright notice in [LICENSE](LICENSE).
 - Upstream `main` comparison commit `b298844f1536393db2b36efb4cdf61aa5f68fa24`
 - Shared directory tree `0756e44c4c478bc2c75ee69f0d8774711b05e434`
 
+### Differences from upstream
+
+- System One Boolean responses may include optional `noul.confidence` in
+  `[0, 1]` for providers such as Bifrost Gemini Decision 1. OpenClaw still reads
+  the Noul probability as `probabilityTrue`.
+- Non-loopback System One requests require HTTPS when the effective request
+  carries credentials, including prepared auth overrides and credential headers.
+- Legacy Kev connects directly, bypasses ambient HTTP(S) proxies, and pins
+  `localhost` to IPv4 and IPv6 loopback addresses.
+
+Retire both transport guards once the shared SDK provides them. Recheck the
+schema patch after a compatible release fixes [Bifrost #11229][bifrost-issue]
+or [OpenClaw #218109][openclaw-issue]. See the [README](README.md) for the switch to
+`@openclaw/typesafe`.
+
 1. On each OpenClaw or TypeSafe upgrade, check `openclaw/openclaw`
    `extensions/typesafe` and the official `@openclaw/typesafe` package for new
    versions or commits. Check the host decision-model SDK for contract changes.
 2. Review any updates against the recorded baseline using commit diffs or
    changelogs.
 3. Port the new behavior and fixes this fork needs. Verify whether the Noul
-   compatibility patch can be retired.
+   compatibility patch and transport guards can be retired.
 4. Update the recorded upstream version and commit in this guide and the README
    in the same change.
 
