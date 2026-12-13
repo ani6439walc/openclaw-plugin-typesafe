@@ -40,7 +40,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check formatting (Prettier)
-        run: pnpm exec prettier --check '**/*.md' '**/*.json' '**/*.ts'
+        run: pnpm exec prettier --check .
 
       - name: Type check
         run: pnpm run typecheck

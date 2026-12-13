@@ -1,3 +1,7 @@
 dist
 node_modules
 pnpm-lock.yaml
+
+# Preserve upstream formatting for generated validators and the manifest.
+src/schema-validator.generated.*
+openclaw.plugin.json

@@ -37,10 +37,10 @@
   "packageManager": "pnpm@12.15.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write '**/*.md' '**/*.json' '**/*.ts'",
-    "test": "vitest run",
-    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.build.json",
-    "test:plugin-loader": "node --input-type=module --eval \"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); require('./dist/index.js');\""
+    "format": "prettier --write .",
+    "test": "vitest run --maxWorkers=1 --no-file-parallelism",
+    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.build.json && node --input-type=module --eval \"import { copyFileSync } from 'node:fs'; for (const ext of ['js', 'd.ts']) copyFileSync('src/schema-validator.generated.' + ext, 'dist/schema-validator.generated.' + ext);\"",
+    "test:plugin-loader": "node --input-type=module --eval \"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); require('./dist/index.js'); require('./dist/schema.js');\""
   },
   "peerDependencies": {
     "openclaw": "2026.12.10"

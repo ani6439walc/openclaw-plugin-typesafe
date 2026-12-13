@@ -1,214 +1,494 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { evaluate } from "./client.js";
+import dns from "node:dns/promises";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { attachModelProviderRequestTransport } from "openclaw/plugin-sdk/agent-harness-runtime";
+import type { DecisionProviderContextV2 } from "openclaw/plugin-sdk/decisions";
+import { readConfigFileSnapshot } from "openclaw/plugin-sdk/health";
+import type { OpenClawConfig } from "openclaw/plugin-sdk/plugin-entry";
+import {
+  clearRuntimeConfigSnapshot,
+  setRuntimeConfigSnapshot,
+} from "openclaw/plugin-sdk/runtime-config-snapshot";
+import { getPreparedPluginSecretInput } from "openclaw/plugin-sdk/secret-input-runtime";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runtimeConfig } from "./config.js";
-import { localInput } from "./local.js";
-import { MAX_JSON_BYTES, parseInput, parseResult } from "./schema.js";
+import {
+  mixedFixture,
+  mockJsonResponse,
+  registeredPreparedDecisionProvider,
+} from "./transport.test-support.js";
 
-const config = { apiKey: "synthetic-test-credential", timeoutMs: 1000 };
-const input = {
-  model: "jev-test",
-  state: { text: "synthetic state" },
-  questions: {
-    route: {
-      type: "choice",
-      instructions: "Choose",
-      criteria: { keep: "Keep", skip: "Skip" },
-    },
-    quality: { type: "score", instructions: "Rate", criteria: ["Low", "High"] },
-    relevant: { type: "noul", instructions: "Relevant?" },
-  },
-};
-const answer = {
-  model: "jev-test",
-  answers: {
-    route: {
-      type: "choice",
-      choice: "keep",
-      confidence: 0.75,
-      probabilities: { keep: 0.75, skip: 0.25 },
-    },
-    quality: {
-      type: "score",
-      score: 0.6,
-      confidence: 0.6,
-      legend: { 0: "Low", 1: "High" },
-      probabilities: { 0: 0.4, 1: 0.6 },
-    },
-    relevant: { type: "noul", noul: 0.3 },
-  },
-  usage: { input_tokens: 20, output_tokens: 10 },
-};
+// mock-isolation: the hosted plugin key comes from a fixture, not host secret state.
+vi.mock("openclaw/plugin-sdk/secret-input-runtime", () => ({
+  getPreparedPluginSecretInput: vi.fn(),
+}));
+// The HTTP regression publishes matching config snapshots without reading host files.
+vi.mock("openclaw/plugin-sdk/health", () => ({ readConfigFileSnapshot: vi.fn() }));
 
-function mockFetch(implementation: typeof globalThis.fetch) {
-  const fetch = vi.fn(implementation);
-  vi.stubGlobal("fetch", fetch);
-  return fetch;
+const { batch, input, response, result } = mixedFixture;
+const localUrl = "http://127.0.0.1:8009";
+const kev = (value: object) => ({ ...value, model: "kev-latest" });
+
+function registered(config: OpenClawConfig) {
+  return registeredPreparedDecisionProvider(() => config);
 }
+const plugin = (config: Record<string, unknown> = {}) =>
+  registered({ plugins: { entries: { typesafe: { config } } } });
+const context = (model = input.model, apiKey = "synthetic-key"): DecisionProviderContextV2 => ({
+  model: { provider: "typesafe", id: model, name: model },
+  config: {},
+  auth: { mode: "api-key", apiKey },
+  signal: new AbortController().signal,
+  deadlineMonotonicMs: performance.now() + 2000,
+  isAdmissible: () => true,
+});
+function sent(fetch: ReturnType<typeof mockJsonResponse>) {
+  const [url, init] = fetch.mock.calls[0]!;
+  if (typeof init?.body !== "string") {
+    throw new Error("Expected a serialized TypeSafe request");
+  }
+  return { url, headers: new Headers(init.headers), body: JSON.parse(init.body) };
+}
+
+beforeEach(() => {
+  vi.stubEnv("OPENCLAW_PROXY_ACTIVE", undefined);
+  vi.mocked(getPreparedPluginSecretInput).mockReturnValue({ revision: 1, value: "synthetic-key" });
+});
 afterEach(() => {
-  vi.unstubAllGlobals();
+  clearRuntimeConfigSnapshot();
+  vi.mocked(readConfigFileSnapshot).mockReset();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
-describe("TypeSafe HTTP evaluation", () => {
-  it("sanitizes transport errors, invalid JSON, and reflected credentials", async () => {
-    mockFetch(async () => {
-      throw new Error(config.apiKey);
-    });
-    await expect(evaluate(input, config)).rejects.toThrow("TypeSafe transport unavailable");
-    mockFetch(async () => new Response("not json"));
-    await expect(evaluate(input, config)).rejects.toMatchObject({
-      reason: "invalid-response",
-    });
-    mockFetch(async () => new Response(JSON.stringify({ ...answer, model: config.apiKey })));
-    await expect(evaluate(input, config)).rejects.toThrow("TypeSafe evaluation failed");
-    const escapedKey = `\\u0073${config.apiKey.slice(1)}`;
-    const escapedBody = JSON.stringify({ ...answer, model: "__KEY__" }).replace(
-      "__KEY__",
-      escapedKey,
-    );
-    mockFetch(async () => new Response(escapedBody));
-    const escapedError = await evaluate(input, config).catch((caught: unknown) => caught);
-    expect(escapedError).toMatchObject({ reason: "invalid-response" });
-    expect(String(escapedError)).not.toContain(config.apiKey);
+it("sends hosted Jev evaluations with the prepared bearer", async () => {
+  const fetch = mockJsonResponse({
+    ...response,
+    metrics: { latency: 3 },
+    usage: { ...response.usage, cached_tokens: 4 },
   });
-  it("requires prepared credentials instead of an ambient key or unresolved reference", async () => {
-    vi.stubEnv("TYPESAFE_API_KEY", "unused-synthetic-key");
-    const fetch = mockFetch(async () => new Response());
+  await expect(plugin().evaluate(batch, context())).resolves.toEqual(result);
+  const { url, headers, body } = sent(fetch);
+  expect(url).toBe("https://api.typesafe.ai/v1/systemone");
+  expect(headers.get("authorization")).toBe("Bearer synthetic-key");
+  expect(body).toEqual(input);
+});
+
+it("accepts Bifrost Gemini Decision 1 Noul confidence through the V2 provider", async () => {
+  const model = "gemini-decision-1";
+  const baseUrl = "https://decision.example.com/typesafe/v1";
+  const fetch = mockJsonResponse({
+    model,
+    answers: { q: { type: "noul", noul: 0.37, confidence: 0.81 } },
+    usage: response.usage,
+  });
+  const provider = registered({
+    models: { providers: { typesafe: { baseUrl, apiKey: "synthetic-key", models: [] } } },
+  });
+  await expect(
+    provider.evaluate({ state: batch.state, questions: { q: batch.questions.q } }, context(model)),
+  ).resolves.toEqual({
+    status: "ok",
+    result: {
+      model,
+      answers: { q: { type: "boolean", probabilityTrue: 0.37 } },
+      usage: result.result.usage,
+    },
+  });
+  const { url, headers, body } = sent(fetch);
+  expect(url).toBe(`${baseUrl}/systemone`);
+  expect(headers.get("authorization")).toBe("Bearer synthetic-key");
+  expect(body).toEqual({ model, state: input.state, questions: { q: input.questions.q } });
+});
+
+it("encodes local Kev requests, strips latency and never sends a hosted key", async () => {
+  const fetch = mockJsonResponse(kev(mixedFixture.localResponse));
+  await expect(
+    plugin({ baseUrl: localUrl }).evaluate(batch, context("kev-latest", "hosted-secret")),
+  ).resolves.toEqual({ ...result, result: kev(result.result) });
+  const { url, headers, body } = sent(fetch);
+  expect(url).toBe(`${localUrl}/v1/systemone`);
+  expect(headers.has("authorization")).toBe(false);
+  expect(body).toEqual(kev(mixedFixture.localInput));
+});
+
+it("pins legacy Kev and authenticated HTTP to direct localhost and honors the HTTPS proxy", async () => {
+  const reachedLoopback = vi.fn();
+  const reachedProxy = vi.fn();
+  const server = createServer((request, reply) => {
+    const authorization = request.headers.authorization;
+    reachedLoopback(request.url, authorization);
+    request.resume();
+    reply.setHeader("Content-Type", "application/json");
+    reply.end(
+      JSON.stringify(authorization ? mixedFixture.localResponse : kev(mixedFixture.localResponse)),
+    );
+  });
+  const proxy = createServer((_request, reply) => {
+    reachedProxy();
+    reply.writeHead(502).end();
+  }).on("connect", (_request, socket) => {
+    reachedProxy();
+    socket.destroy();
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    proxy.listen(0, "127.0.0.1");
+    await Promise.all([once(server, "listening"), once(proxy, "listening")]);
+    const port = (address: ReturnType<typeof server.address>) => {
+      if (!address || typeof address === "string") {
+        throw new Error("Expected an ephemeral loopback TCP port");
+      }
+      return address.port;
+    };
+    const proxyUrl = `http://127.0.0.1:${port(proxy.address())}`;
+    const proxyEnvNames = ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"];
+    for (const name of proxyEnvNames) {
+      vi.stubEnv(name, proxyUrl);
+    }
+    vi.stubEnv("no_proxy", "");
+    vi.stubEnv("NO_PROXY", "");
+    const lookup = vi.spyOn(dns, "lookup");
+    const baseUrl = `http://localhost:${port(server.address())}`;
     await expect(
-      evaluate(
-        input,
-        runtimeConfig({
-          apiKey: {
-            source: "env",
-            provider: "default",
-            id: "TYPESAFE_API_KEY",
-          },
-        }),
+      plugin({ baseUrl }).evaluate(batch, context("kev-latest", "typesafe-local")),
+    ).resolves.toEqual({ ...result, result: kev(result.result) });
+    const authenticated = registered({
+      models: { providers: { typesafe: { baseUrl, apiKey: "synthetic-key", models: [] } } },
+    });
+    await expect(authenticated.evaluate(batch, context())).resolves.toEqual(result);
+    expect(reachedLoopback.mock.calls).toEqual([
+      ["/v1/systemone", undefined],
+      ["/v1/systemone", "Bearer synthetic-key"],
+    ]);
+    expect(reachedProxy).not.toHaveBeenCalled();
+    expect(lookup.mock.calls.some(([hostname]) => hostname === "localhost")).toBe(false);
+
+    for (const name of proxyEnvNames) {
+      vi.stubEnv(name, "");
+    }
+    const request = {
+      allowPrivateNetwork: true,
+      proxy: { mode: "explicit-proxy", url: proxyUrl },
+    } as const;
+    const preparedHttp = context();
+    await expect(
+      authenticated.evaluate(batch, {
+        ...preparedHttp,
+        model: attachModelProviderRequestTransport(preparedHttp.model, request),
+      }),
+    ).resolves.toEqual({ status: "unavailable", reason: "transport" });
+    expect(reachedProxy).not.toHaveBeenCalled();
+
+    const provider = registered({
+      models: {
+        providers: {
+          typesafe: { baseUrl: `https://127.0.0.1:${port(server.address())}`, request, models: [] },
+        },
+      },
+    });
+    const prepared = context(input.model, "typesafe-local");
+    const model = attachModelProviderRequestTransport(prepared.model, request);
+    await expect(provider.evaluate(batch, { ...prepared, model })).resolves.toEqual({
+      status: "unavailable",
+      reason: "transport",
+    });
+    expect(reachedProxy).toHaveBeenCalledOnce();
+    expect(reachedLoopback).toHaveBeenCalledTimes(2);
+  } finally {
+    await Promise.all(
+      [server, proxy].map(
+        (listener) =>
+          new Promise<void>((resolve) => {
+            listener.close(() => resolve());
+          }),
       ),
-    ).rejects.toThrow("API key is missing");
-    expect(fetch).not.toHaveBeenCalled();
-  });
-  it("cancels before dispatch without exposing the abort reason", async () => {
-    const controller = new AbortController();
-    controller.abort(config.apiKey);
-    const fetch = mockFetch(async () => new Response());
-    await expect(evaluate(input, config, controller.signal)).rejects.toThrow(
-      "TypeSafe evaluation cancelled.",
     );
-    expect(fetch).not.toHaveBeenCalled();
+  }
+});
+
+it("refuses to dispatch legacy Kev and authenticated loopback HTTP under managed proxy", async () => {
+  vi.stubEnv("OPENCLAW_PROXY_ACTIVE", "1");
+  vi.stubEnv("OPENCLAW_PROXY_LOOPBACK_MODE", "proxy");
+  vi.stubEnv("http_proxy", "http://127.0.0.1:8034");
+  vi.stubEnv("no_proxy", "");
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const baseUrl = "http://localhost:8009";
+  const authenticated = registered({
+    models: { providers: { typesafe: { baseUrl, apiKey: "synthetic-key", models: [] } } },
   });
-  it("propagates in-flight cancellation to the HTTP request", async () => {
-    const controller = new AbortController();
-    const fetch = mockFetch(async (_url, init) => {
-      controller.abort(config.apiKey);
-      init?.signal?.throwIfAborted();
-      return new Response(JSON.stringify(answer));
+  const unavailable = { status: "unavailable", reason: "transport" };
+  await expect(
+    plugin({ baseUrl }).evaluate(batch, context("kev-latest", "typesafe-local")),
+  ).resolves.toEqual(unavailable);
+  await expect(authenticated.evaluate(batch, context())).resolves.toEqual(unavailable);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["legacy Kev", "authenticated System One"])(
+  "refuses direct %s loopback dispatch when private networking is denied",
+  async (route) => {
+    const fetch = mockJsonResponse(mixedFixture.localResponse);
+    const legacy = route === "legacy Kev";
+    const provider = legacy
+      ? plugin({ baseUrl: localUrl })
+      : registered({
+          models: {
+            providers: {
+              typesafe: { baseUrl: localUrl, apiKey: "synthetic-key", models: [] },
+            },
+          },
+        });
+    const prepared = legacy ? context("kev-latest", "typesafe-local") : context();
+    const model = attachModelProviderRequestTransport(prepared.model, {
+      allowPrivateNetwork: false,
     });
-    await expect(evaluate(input, config, controller.signal)).rejects.toThrow(
-      "TypeSafe evaluation cancelled.",
+    await expect(provider.evaluate(batch, { ...prepared, model })).resolves.toEqual({
+      status: "unavailable",
+      reason: "transport",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["invalid", "3", 3000],
+  ["invalid", "Wed, 21 Oct 2026 07:28:00 GMT", 2000],
+  ["-1", "3", 3000],
+  ["125", "3", 125],
+])(
+  "handles Kev 429 Retry-After headers %s and %s",
+  async (milliseconds, fallback, retryAfterMs) => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 9, 21, 7, 27, 58));
+    mockJsonResponse(
+      {},
+      {
+        status: 429,
+        headers: { "retry-after-ms": milliseconds, "retry-after": fallback },
+      },
     );
-    expect(fetch).toHaveBeenCalledOnce();
+    await expect(
+      plugin({ baseUrl: localUrl }).evaluate(batch, context("kev-latest", "typesafe-local")),
+    ).resolves.toEqual({ status: "unavailable", reason: "rate-limited", retryAfterMs });
+  },
+);
+
+it.each([-1, "15"])("rejects invalid local latency metadata %s", async (latency_ms) => {
+  mockJsonResponse(kev({ ...mixedFixture.localResponse, latency_ms }));
+  await expect(
+    plugin({ baseUrl: localUrl }).evaluate(batch, context("kev-latest", "typesafe-local")),
+  ).resolves.toEqual({ status: "unavailable", reason: "invalid-response" });
+});
+
+it("refuses hosted dispatch for local Kev", async () => {
+  const fetch = mockJsonResponse(response);
+  await expect(plugin().evaluate(batch, context("kev-latest"))).resolves.toEqual({
+    status: "unavailable",
+    reason: "unsupported-input",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+type ProviderConfig = NonNullable<NonNullable<OpenClawConfig["models"]>["providers"]>[string];
+
+const anonymousHttpConfig = (overrides: Partial<ProviderConfig> = {}): OpenClawConfig => ({
+  models: {
+    providers: {
+      typesafe: {
+        baseUrl: "http://decision.example.com/v1",
+        authHeader: false,
+        models: [],
+        ...overrides,
+      },
+    },
+  },
+});
+
+it("allows anonymous non-loopback HTTP with only the built-in headers", async () => {
+  vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "192.0.2.1", family: 4 }]);
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const provider = registered(anonymousHttpConfig());
+  const auth = provider.provider.resolveSyntheticAuth?.({ provider: "typesafe" });
+  expect(auth).toMatchObject({ apiKey: "typesafe-local", mode: "api-key" });
+  await expect(provider.evaluate(batch, context(input.model, auth?.apiKey))).resolves.toEqual(
+    result,
+  );
+  const { url, headers } = sent(fetch);
+  expect(url).toBe("http://decision.example.com/v1/systemone");
+  expect(Object.fromEntries(headers)).toEqual({
+    accept: "application/json",
+    "content-type": "application/json",
   });
 });
 
-const cyclic: unknown[] = [];
-cyclic.push(cyclic);
-
-describe("bounded contracts", () => {
-  it.each([
-    { ...input, questions: {} },
-    { ...input, state: cyclic },
-    { ...input, state: "😀".repeat(MAX_JSON_BYTES / 4 + 1) },
-    { ...input, state: Array(262145) },
-    { ...input, state: { bad: Infinity } },
-    { ...input, questions: { bad: { type: "score", criteria: ["only"] } } },
-    {
-      ...input,
-      state: "private state",
-      questions: { "private ID": { type: "noul", instructions: 42 } },
-    },
-  ])("rejects invalid input before dispatch without leaking content", async (value) => {
-    const fetch = mockFetch(vi.fn());
-    expect(() => parseInput(value)).toThrow();
-    const error = await evaluate(value, config).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(Error);
-    expect(String(error)).not.toMatch(/private state|private ID/);
-    expect(fetch).not.toHaveBeenCalled();
+it.each([
+  ["Accept-Language", "zh-TW"],
+  ["Content-Type", "application/json"],
+  ["TypeSafe-Danger-Zone-Long-Context", "true"],
+])("rejects configured %s on non-loopback HTTP before dispatch", async (name, value) => {
+  const lookup = vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "192.0.2.1", family: 4 }]);
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const headers = { [name]: value };
+  const config = anonymousHttpConfig({ headers });
+  setRuntimeConfigSnapshot(config, config);
+  vi.mocked(readConfigFileSnapshot).mockResolvedValue({
+    path: "/synthetic/openclaw.json",
+    exists: true,
+    raw: null,
+    parsed: config,
+    authoredConfig: config,
+    resolved: config,
+    sourceConfig: config,
+    runtimeConfig: config,
+    config,
+    valid: true,
+    issues: [],
+    warnings: [],
+    legacyIssues: [],
   });
-  it("enforces the original 4 MiB input limit on local Kev even when criteria conversion shrinks the wire body", async () => {
-    const fetch = mockFetch(vi.fn());
-    // Ten null score levels shrink by 20 bytes in localInput (null -> ""), so we can craft an
-    // input whose original JSON exceeds 4 MiB while the converted wire body fits within 4 MiB.
-    const baseInput = {
-      model: "kev-latest",
-      state: "",
-      questions: {
-        q: { type: "score" as const, instructions: null, criteria: Array(10).fill(null) },
-      },
-    };
-    const overhead = Buffer.byteLength(JSON.stringify(baseInput), "utf8");
-    const oversizedLocalInput = {
-      ...baseInput,
-      state: "a".repeat(MAX_JSON_BYTES - overhead + 10),
-    };
-    expect(Buffer.byteLength(JSON.stringify(oversizedLocalInput), "utf8")).toBeGreaterThan(
-      MAX_JSON_BYTES,
-    );
-    expect(
-      Buffer.byteLength(JSON.stringify(localInput(oversizedLocalInput)), "utf8"),
-    ).toBeLessThanOrEqual(MAX_JSON_BYTES);
-    await expect(
-      evaluate(oversizedLocalInput, { baseUrl: "http://127.0.0.1:8009", timeoutMs: 1000 }),
-    ).rejects.toMatchObject({ reason: "unsupported-input" });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-  it.each([
-    {
-      ...answer,
-      answers: { ...answer.answers, relevant: { type: "noul", noul: 1.01 } },
-    },
-    {
-      ...answer,
-      answers: {
-        ...answer.answers,
-        route: { ...answer.answers.route, choice: "other" },
-      },
-    },
-    {
-      ...answer,
-      answers: {
-        ...answer.answers,
-        route: {
-          ...answer.answers.route,
-          probabilities: { keep: 0.5, other: 0.5 },
-        },
-      },
-    },
-    {
-      ...answer,
-      answers: {
-        ...answer.answers,
-        route: { ...answer.answers.route, probabilities: { keep: 0, skip: 0 } },
-      },
-    },
-    {
-      ...answer,
-      answers: {
-        ...answer.answers,
-        quality: { ...answer.answers.quality, score: 2 },
-      },
-    },
-    {
-      ...answer,
-      answers: {
-        ...answer.answers,
-        quality: {
-          ...answer.answers.quality,
-          legend: { 0: "Wrong", 1: "High" },
-        },
-      },
-    },
-  ])("rejects malformed or mismatched responses", (value) =>
-    expect(() => parseResult(value, parseInput(input))).toThrow("invalid evaluation response"),
+  const prepared = context(input.model, "typesafe-local");
+  const model = { ...prepared.model, headers };
+  await expect(registered(config).evaluate(batch, { ...prepared, config, model })).resolves.toEqual(
+    { status: "unavailable", reason: "transport" },
   );
+  expect(readConfigFileSnapshot).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("allows arbitrary configured headers on non-loopback HTTPS", async () => {
+  vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "192.0.2.1", family: 4 }]);
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const baseUrl = "https://decision.example.com/v1";
+  const configuredHeaders = { "Accept-Language": "zh-TW", "X-Decision-Metadata": "synthetic" };
+  const config = anonymousHttpConfig({ baseUrl, headers: configuredHeaders });
+  const prepared = context(input.model, "typesafe-local");
+  const model = { ...prepared.model, headers: configuredHeaders };
+  await expect(registered(config).evaluate(batch, { ...prepared, config, model })).resolves.toEqual(
+    result,
+  );
+  const { url, headers } = sent(fetch);
+  expect(url).toBe(`${baseUrl}/systemone`);
+  expect(headers.get("accept-language")).toBe("zh-TW");
+  expect(headers.get("x-decision-metadata")).toBe("synthetic");
+});
+
+it("rejects the configured provider bearer if the prepared URL is non-loopback HTTP", async () => {
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const provider = registered({
+    models: {
+      providers: {
+        typesafe: {
+          baseUrl: "https://decision.example.com/v1",
+          apiKey: "synthetic-key",
+          models: [],
+        },
+      },
+    },
+  });
+  const { model, ...prepared } = context();
+  const auth = provider.provider.resolveSyntheticAuth?.({ provider: "typesafe" });
+  expect(auth).toMatchObject({ apiKey: "synthetic-key", mode: "api-key" });
+  await expect(
+    provider.evaluate(batch, {
+      ...prepared,
+      auth: { ...prepared.auth, apiKey: auth?.apiKey },
+      model: { ...model, baseUrl: "http://decision.example.com/v1" },
+    }),
+  ).resolves.toEqual({ status: "unavailable", reason: "transport" });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  { headers: {}, auth: { mode: "provider-default" } as const },
+  {
+    headers: { Authorization: "Bearer synthetic-override" },
+    auth: { mode: "authorization-bearer", token: "synthetic-override" } as const,
+  },
+  {
+    headers: { "X-Decision-Token": "synthetic-override" },
+    auth: { mode: "header", headerName: "X-Decision-Token", value: "synthetic-override" } as const,
+  },
+  {
+    headers: { "Accept-Language": "zh-TW" },
+    auth: { mode: "header", headerName: "Accept-Language", value: "zh-TW" } as const,
+  },
+  { headers: { aUtHoRiZaTiOn: "Basic c3ludGhldGlj" } },
+  { headers: { Cookie: "session=synthetic" } },
+  { headers: { "X-Request-Token": "synthetic" } },
+  { headers: { "X-Unknown": "metadata" } },
+  { headers: { "X-Unknown": "" } },
+])(
+  "rejects auth, auth overrides, and extra headers on non-loopback HTTP %#",
+  async ({ headers, auth }) => {
+    const fetch = mockJsonResponse(mixedFixture.localResponse);
+    const provider = registered({
+      models: {
+        providers: {
+          typesafe: { baseUrl: "http://decision.example.com", authHeader: false, models: [] },
+        },
+      },
+    });
+    const prepared = context(input.model, "typesafe-local");
+    const model = attachModelProviderRequestTransport({ ...prepared.model, headers }, { auth });
+    await expect(provider.evaluate(batch, { ...prepared, model })).resolves.toEqual({
+      status: "unavailable",
+      reason: "transport",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["127.0.0.1", "[::1]", "localhost"])(
+  "allows a configured provider bearer on HTTP loopback %s",
+  async (host) => {
+    const fetch = mockJsonResponse(mixedFixture.localResponse);
+    const baseUrl = `http://${host}:8009`;
+    const provider = registered({
+      models: { providers: { typesafe: { baseUrl, apiKey: "synthetic-key", models: [] } } },
+    });
+    await expect(provider.evaluate(batch, context())).resolves.toEqual(result);
+    expect(sent(fetch).url).toBe(`${baseUrl}/v1/systemone`);
+    expect(sent(fetch).headers.get("authorization")).toBe("Bearer synthetic-key");
+  },
+);
+
+it.each([
+  { answers: { c: response.answers.c, s: response.answers.s } },
+  { answers: { ...response.answers, q: { type: "noul", noul: 1.01 } } },
+  { usage: { input_tokens: "12", output_tokens: 3 } },
+  { metrics: Array.from({ length: 65 }).reduce<unknown>((value) => [value], null) },
+])("rejects an invalid native response %#", async (invalid) => {
+  mockJsonResponse({ ...response, ...invalid });
+  await expect(plugin().evaluate(batch, context())).resolves.toEqual({
+    status: "unavailable",
+    reason: "invalid-response",
+  });
+});
+
+it.each(["http://127.0.0.1:8009/", "https://localhost"])(
+  "accepts an explicit loopback origin %s",
+  (url) => {
+    expect(runtimeConfig({ baseUrl: url, apiKey: "ignored-secret" })).toEqual({
+      baseUrl: new URL(url).origin,
+      timeoutMs: 30000,
+    });
+  },
+);
+
+it.each([
+  "https://remote.example",
+  "http://localhost.example",
+  "http://localhost:8009/v1",
+  "http://localhost:8009?x=1",
+  "http://localhost:8009#x",
+  "file:///localhost",
+  "http://localhost:65536",
+  "http://127.1:8009",
+  "http://2130706433:8009",
+  "http://localhost.:8009",
+  null,
+])("rejects unsafe loopback endpoint %s", (url) => {
+  expect(() => runtimeConfig({ baseUrl: url })).toThrow("baseUrl");
 });
