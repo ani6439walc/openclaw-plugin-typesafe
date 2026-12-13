@@ -22,7 +22,7 @@ import {
 vi.mock("openclaw/plugin-sdk/secret-input-runtime", () => ({
   getPreparedPluginSecretInput: vi.fn(),
 }));
-// Config provenance tests use authored and resolved fixtures, without reading host files.
+// The HTTP regression publishes matching config snapshots without reading host files.
 vi.mock("openclaw/plugin-sdk/health", () => ({ readConfigFileSnapshot: vi.fn() }));
 
 const { batch, input, response, result } = mixedFixture;
@@ -305,88 +305,73 @@ const anonymousHttpConfig = (overrides: Partial<ProviderConfig> = {}): OpenClawC
   },
 });
 
-function publishHeaderSource(active: OpenClawConfig, authored: OpenClawConfig, source = authored) {
-  setRuntimeConfigSnapshot(active, source);
+it("allows anonymous non-loopback HTTP with only the built-in headers", async () => {
+  vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "192.0.2.1", family: 4 }]);
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const provider = registered(anonymousHttpConfig());
+  const auth = provider.provider.resolveSyntheticAuth?.({ provider: "typesafe" });
+  expect(auth).toMatchObject({ apiKey: "typesafe-local", mode: "api-key" });
+  await expect(provider.evaluate(batch, context(input.model, auth?.apiKey))).resolves.toEqual(
+    result,
+  );
+  const { url, headers } = sent(fetch);
+  expect(url).toBe("http://decision.example.com/v1/systemone");
+  expect(Object.fromEntries(headers)).toEqual({
+    accept: "application/json",
+    "content-type": "application/json",
+  });
+});
+
+it.each([
+  ["Accept-Language", "zh-TW"],
+  ["Content-Type", "application/json"],
+  ["TypeSafe-Danger-Zone-Long-Context", "true"],
+])("rejects configured %s on non-loopback HTTP before dispatch", async (name, value) => {
+  const lookup = vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "192.0.2.1", family: 4 }]);
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const headers = { [name]: value };
+  const config = anonymousHttpConfig({ headers });
+  setRuntimeConfigSnapshot(config, config);
   vi.mocked(readConfigFileSnapshot).mockResolvedValue({
     path: "/synthetic/openclaw.json",
     exists: true,
     raw: null,
-    parsed: authored,
-    authoredConfig: authored,
-    resolved: source,
-    sourceConfig: source,
-    runtimeConfig: source,
-    config: source,
+    parsed: config,
+    authoredConfig: config,
+    resolved: config,
+    sourceConfig: config,
+    runtimeConfig: config,
+    config,
     valid: true,
     issues: [],
     warnings: [],
     legacyIssues: [],
   });
-}
-
-it.each([undefined, "zh-TW"])(
-  "allows unauthenticated HTTP with built-in headers and optional authored metadata %s",
-  async (language) => {
-    const fetch = mockJsonResponse(mixedFixture.localResponse);
-    const configuredHeaders = language ? { "Accept-Language": language } : undefined;
-    const source = anonymousHttpConfig({ headers: configuredHeaders });
-    const config = anonymousHttpConfig({ headers: configuredHeaders, apiKey: "synthetic-key" });
-    if (language) {
-      publishHeaderSource(config, source);
-    }
-    const prepared = context();
-    const model = { ...prepared.model, headers: configuredHeaders };
-    await expect(
-      registered(config).evaluate(batch, { ...prepared, config, model }),
-    ).resolves.toEqual(result);
-    const { url, headers } = sent(fetch);
-    expect(url).toBe("http://decision.example.com/v1/systemone");
-    expect(headers.has("authorization")).toBe(false);
-    expect(headers.get("accept-language")).toBe(language ?? null);
-  },
-);
-
-const languageRef = { source: "env", provider: "default", id: "SYNTHETIC_LANGUAGE" } as const;
-const languageHeader = { "Accept-Language": "zh-TW" };
-it.each([
-  ["missing source", undefined],
-  ["SecretRef source", anonymousHttpConfig({ headers: { "Accept-Language": languageRef } })],
-  [
-    "env interpolation",
-    anonymousHttpConfig({ headers: { "Accept-Language": "${SYNTHETIC_LANGUAGE}" } }),
-  ],
-  [
-    "SecretRef request override",
-    anonymousHttpConfig({
-      headers: languageHeader,
-      request: { headers: { "accept-language": languageRef } },
-    }),
-  ],
-  ["differing literal", anonymousHttpConfig({ headers: { "Accept-Language": "en-US" } })],
-  [
-    "ambiguous header casing",
-    anonymousHttpConfig({ headers: { "accept-language": languageRef, ...languageHeader } }),
-  ],
-] as const)("rejects anonymous HTTP metadata with %s before dispatch", async (_case, authored) => {
-  const fetch = mockJsonResponse(mixedFixture.localResponse);
-  const config = anonymousHttpConfig({
-    headers: languageHeader,
-    ...(authored?.models?.providers?.typesafe?.request && {
-      request: { headers: { "accept-language": "zh-TW" } },
-    }),
-  });
-  if (authored) {
-    publishHeaderSource(config, authored, _case === "env interpolation" ? config : authored);
-  }
   const prepared = context(input.model, "typesafe-local");
-  const model = { ...prepared.model, headers: languageHeader };
+  const model = { ...prepared.model, headers };
   await expect(registered(config).evaluate(batch, { ...prepared, config, model })).resolves.toEqual(
-    {
-      status: "unavailable",
-      reason: "transport",
-    },
+    { status: "unavailable", reason: "transport" },
   );
+  expect(readConfigFileSnapshot).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("allows arbitrary configured headers on non-loopback HTTPS", async () => {
+  vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "192.0.2.1", family: 4 }]);
+  const fetch = mockJsonResponse(mixedFixture.localResponse);
+  const baseUrl = "https://decision.example.com/v1";
+  const configuredHeaders = { "Accept-Language": "zh-TW", "X-Decision-Metadata": "synthetic" };
+  const config = anonymousHttpConfig({ baseUrl, headers: configuredHeaders });
+  const prepared = context(input.model, "typesafe-local");
+  const model = { ...prepared.model, headers: configuredHeaders };
+  await expect(registered(config).evaluate(batch, { ...prepared, config, model })).resolves.toEqual(
+    result,
+  );
+  const { url, headers } = sent(fetch);
+  expect(url).toBe(`${baseUrl}/systemone`);
+  expect(headers.get("accept-language")).toBe("zh-TW");
+  expect(headers.get("x-decision-metadata")).toBe("synthetic");
 });
 
 it("rejects the configured provider bearer if the prepared URL is non-loopback HTTP", async () => {
@@ -416,6 +401,7 @@ it("rejects the configured provider bearer if the prepared URL is non-loopback H
 });
 
 it.each([
+  { headers: {}, auth: { mode: "provider-default" } as const },
   {
     headers: { Authorization: "Bearer synthetic-override" },
     auth: { mode: "authorization-bearer", token: "synthetic-override" } as const,
@@ -434,7 +420,7 @@ it.each([
   { headers: { "X-Unknown": "metadata" } },
   { headers: { "X-Unknown": "" } },
 ])(
-  "rejects auth, auth overrides, and unknown headers on non-loopback HTTP %#",
+  "rejects auth, auth overrides, and extra headers on non-loopback HTTP %#",
   async ({ headers, auth }) => {
     const fetch = mockJsonResponse(mixedFixture.localResponse);
     const provider = registered({

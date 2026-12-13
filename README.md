@@ -27,14 +27,9 @@ API (`contractVersion: 2`).
 - System One Boolean answers may include optional `noul.confidence` from 0 to 1,
   as returned by Bifrost's Gemini Decision 1. OpenClaw receives the same Boolean
   probability regardless of that field.
-- System One requests outside loopback require HTTPS for credentials, auth
-  overrides, unrecognized headers, or headers whose source cannot be verified.
-  Anonymous HTTP accepts built-in non-authentication headers and verified
-  literal strings from the configuration for `Accept`, `Accept-Language`,
-  `Content-Type`, `User-Agent`, `X-Request-ID`, `X-Correlation-ID`,
-  `Traceparent`, `Tracestate`, and `TypeSafe-Danger-Zone-Long-Context` with
-  `true` or `false`. Headers supplied by SecretRefs or environment substitutions
-  require HTTPS.
+- System One HTTP outside loopback permits only anonymous requests with built-in
+  headers. Credentials, auth overrides, and any additional or configured
+  headers, including `Accept-Language`, require HTTPS.
 - Legacy Kev and credential-bearing loopback HTTP use direct guarded fetch with
   `localhost` pinned to IPv4 and IPv6 loopback. They ignore ambient HTTP(S) proxy
   variables and return `unavailable` before dispatch while OpenClaw's managed
