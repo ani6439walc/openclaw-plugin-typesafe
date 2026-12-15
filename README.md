@@ -11,16 +11,15 @@ OpenClaw supplies the `decision_evaluate` tool when an agent has an effective
 
 ## Fork provenance and version
 
-This standalone fork targets OpenClaw `2026.12.10` and uses the prepared Decision V2
+This standalone fork targets OpenClaw `2026.12.11` and uses the prepared Decision V2
 API (`contractVersion: 2`).
 
 - **Initial upstream import** preserved all 24 files from
   [OpenClaw v2026.10.5][initial] at `1b58cb9a1b4f4353e1add63c8506db4d890962e8`.
-- **Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.10][aligned]
-  at tag commit `0f68edcaed4adacaf1ce2df4d887bf603949b664`.
-- **Last change to `extensions/typesafe`** is `d574845b4b3227508978cd18b743610c2c9616fd`.
-  Upstream `main` at `b298844f1536393db2b36efb4cdf61aa5f68fa24` shares the same
-  directory tree, `0756e44c4c478bc2c75ee69f0d8774711b05e434`.
+- **Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.11][aligned]
+  at tag commit `15f856ab7c63f5817ca790b51c387292725127cb`.
+- **Last change to `extensions/typesafe`** is [`88709b2cf3`][upstream-update].
+  It aligns version metadata and leaves runtime behavior unchanged.
 
 ### Differences from upstream
 
@@ -36,15 +35,23 @@ API (`contractVersion: 2`).
   proxy is active, when the prepared route specifies a proxy, or when it
   explicitly sets `allowPrivateNetwork: false`.
 
-Once the shared SDK provides both transport safeguards and a compatible release
-fixes [Bifrost #11229][bifrost-issue] or [OpenClaw #218109][openclaw-issue], verify
-the Boolean route with the official distribution and switch to `@openclaw/typesafe`.
+[Bifrost #11229][bifrost-issue] tracks `noul.confidence` in Bifrost Boolean
+answers, which this fork accepts. [OpenClaw #218109][openclaw-issue] is a related
+schema compatibility report about the separate `truncated` field in Lemonade answers.
+
+Switch to the official `@openclaw/typesafe` distribution only when both checks pass.
+
+- A Boolean evaluation with the official distribution succeeds against an actual
+  Bifrost response. Test with `noul.confidence` while Bifrost emits it, or without
+  the field after Bifrost removes it upstream.
+- The official distribution provides both transport safeguards described above.
+
 Retain the OpenClaw Foundation copyright notice when maintaining or redistributing
 the fork.
 
 ## Install the fork from source
 
-Use OpenClaw `2026.12.10` and the pnpm release declared in `package.json`.
+Use OpenClaw `2026.12.11` and the pnpm release declared in `package.json`.
 
 ```sh
 git clone https://github.com/ani6439walc/openclaw-plugin-typesafe.git
@@ -158,7 +165,8 @@ synthetic requests use the hosted account's allowance. The default test run
 skips both live requests.
 
 [initial]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
-[aligned]: https://github.com/openclaw/openclaw/tree/0f68edcaed4adacaf1ce2df4d887bf603949b664/extensions/typesafe
+[aligned]: https://github.com/openclaw/openclaw/tree/15f856ab7c63f5817ca790b51c387292725127cb/extensions/typesafe
+[upstream-update]: https://github.com/openclaw/openclaw/commit/88709b2cf3
 [bifrost-issue]: https://github.com/maximhq/bifrost/issues/11229
 [openclaw-issue]: https://github.com/openclaw/openclaw/issues/218109
 [official]: https://docs.openclaw.ai/plugins/typesafe
