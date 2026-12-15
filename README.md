@@ -35,12 +35,17 @@ API (`contractVersion: 2`).
   proxy is active, when the prepared route specifies a proxy, or when it
   explicitly sets `allowPrivateNetwork: false`.
 
-[Bifrost #11229][bifrost-issue] and [OpenClaw #218109][openclaw-issue] remained
-open at the 2026-12-15 review, so the fork retains the schema patch.
+[Bifrost #11229][bifrost-issue] tracks `noul.confidence` in Bifrost Boolean
+answers, which this fork accepts. [OpenClaw #218109][openclaw-issue] is a related
+schema compatibility report about the separate `truncated` field in Lemonade answers.
 
-Once the shared SDK provides both transport safeguards and a compatible release
-fixes [Bifrost #11229][bifrost-issue] or [OpenClaw #218109][openclaw-issue], verify
-the Boolean route with the official distribution and switch to `@openclaw/typesafe`.
+Switch to the official `@openclaw/typesafe` distribution only when both checks pass.
+
+- A Boolean evaluation with the official distribution succeeds against an actual
+  Bifrost response. Test with `noul.confidence` while Bifrost emits it, or without
+  the field after Bifrost removes it upstream.
+- The official distribution provides both transport safeguards described above.
+
 Retain the OpenClaw Foundation copyright notice when maintaining or redistributing
 the fork.
 

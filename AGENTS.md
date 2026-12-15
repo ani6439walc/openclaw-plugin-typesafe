@@ -58,11 +58,17 @@ directory tree, `0756e44c4c478bc2c75ee69f0d8774711b05e434`.
   proxy is active, when the prepared route specifies a proxy, or when it
   explicitly sets `allowPrivateNetwork: false`.
 
-Retire both transport guards once the shared SDK provides them.
-[Bifrost #11229][bifrost-issue] and [OpenClaw #218109][openclaw-issue] remained
-open at the 2026-12-15 review, so keep the minimal `noul.confidence` schema patch.
-Recheck it when a compatible release fixes either issue. See the [README](README.md)
-for the switch to `@openclaw/typesafe`.
+The fork accepts `noul.confidence` to handle Bifrost Boolean answers.
+[Bifrost #11229][bifrost-issue] tracks that field.
+[OpenClaw #218109][openclaw-issue] is a related schema compatibility report
+about the separate `truncated` field in Lemonade answers.
+
+Switch to the official `@openclaw/typesafe` distribution only when both checks pass.
+
+- A Boolean evaluation with the official distribution succeeds against an actual
+  Bifrost response. Test with `noul.confidence` while Bifrost emits it, or without
+  the field after Bifrost removes it upstream.
+- The official distribution provides both transport safeguards described above.
 
 1. On each OpenClaw or TypeSafe upgrade, check `openclaw/openclaw`
    `extensions/typesafe` and the official `@openclaw/typesafe` package for new
