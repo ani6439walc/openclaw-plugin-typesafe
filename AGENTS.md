@@ -32,14 +32,17 @@ This fork started with the complete 24-file import (`e8b98df`) of
 `1b58cb9a1b4f4353e1add63c8506db4d890962e8`. Preserve the OpenClaw Foundation
 copyright notice in [LICENSE](LICENSE).
 
-**Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.11][aligned]
-(reviewed 2026-12-15).
+**Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.12][aligned]
+(reviewed 2026-12-16).
 
-- Tag commit `15f856ab7c63f5817ca790b51c387292725127cb`
-- Last change to `extensions/typesafe` at [`88709b2cf3`][upstream-update].
+- Tag commit `7ee53dbe2ecd10dd503a769da5d1395b4fa25e36`
+- Last change to `extensions/typesafe` at [`3315a97d28`][upstream-update].
   It aligns version metadata and leaves runtime behavior unchanged.
 
-The previous v2026.12.10 baseline was `0f68edcaed4adacaf1ce2df4d887bf603949b664`.
+The v2026.12.11 baseline was `15f856ab7c63f5817ca790b51c387292725127cb`.
+Its latest directory change was `88709b2cf3`.
+
+The v2026.12.10 baseline was `0f68edcaed4adacaf1ce2df4d887bf603949b664`.
 Its latest directory change was `d574845b4b3227508978cd18b743610c2c9616fd`.
 Upstream `main` at `b298844f1536393db2b36efb4cdf61aa5f68fa24` shared that
 directory tree, `0756e44c4c478bc2c75ee69f0d8774711b05e434`.
@@ -61,7 +64,8 @@ directory tree, `0756e44c4c478bc2c75ee69f0d8774711b05e434`.
 The fork accepts `noul.confidence` to handle Bifrost Boolean answers.
 [Bifrost #11229][bifrost-issue] tracks that field.
 [OpenClaw #218109][openclaw-issue] is a related schema compatibility report
-about the separate `truncated` field in Lemonade answers.
+about the separate `truncated` field in Lemonade answers. Both issues were
+open at the 2026-12-16 review.
 
 Switch to the official `@openclaw/typesafe` distribution only when both checks pass.
 
@@ -69,6 +73,9 @@ Switch to the official `@openclaw/typesafe` distribution only when both checks p
   Bifrost response. Test with `noul.confidence` while Bifrost emits it, or without
   the field after Bifrost removes it upstream.
 - The official distribution provides both transport safeguards described above.
+
+For a Lemonade route, verify that the official distribution accepts its actual
+Boolean response while it includes `truncated`.
 
 1. On each OpenClaw or TypeSafe upgrade, check `openclaw/openclaw`
    `extensions/typesafe` and the official `@openclaw/typesafe` package for new
@@ -81,8 +88,8 @@ Switch to the official `@openclaw/typesafe` distribution only when both checks p
    in the same change.
 
 [upstream]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
-[aligned]: https://github.com/openclaw/openclaw/tree/15f856ab7c63f5817ca790b51c387292725127cb/extensions/typesafe
-[upstream-update]: https://github.com/openclaw/openclaw/commit/88709b2cf3
+[aligned]: https://github.com/openclaw/openclaw/tree/7ee53dbe2ecd10dd503a769da5d1395b4fa25e36/extensions/typesafe
+[upstream-update]: https://github.com/openclaw/openclaw/commit/3315a97d28
 [generator]: https://github.com/openclaw/openclaw/blob/0f68edcaed4adacaf1ce2df4d887bf603949b664/scripts/generate-static-validators.mts
 [bifrost-issue]: https://github.com/maximhq/bifrost/issues/11229
 [openclaw-issue]: https://github.com/openclaw/openclaw/issues/218109
