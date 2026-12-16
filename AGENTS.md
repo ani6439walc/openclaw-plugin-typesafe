@@ -67,15 +67,16 @@ The fork accepts `noul.confidence` to handle Bifrost Boolean answers.
 about the separate `truncated` field in Lemonade answers. Both issues were
 open at the 2026-12-16 review.
 
-Switch to the official `@openclaw/typesafe` distribution only when both checks pass.
+Before switching to the official `@openclaw/typesafe` distribution, confirm it
+provides both transport safeguards described above. Use the official distribution
+for the following provider checks.
 
-- A Boolean evaluation with the official distribution succeeds against an actual
-  Bifrost response. Test with `noul.confidence` while Bifrost emits it, or without
-  the field after Bifrost removes it upstream.
-- The official distribution provides both transport safeguards described above.
-
-For a Lemonade route, verify that the official distribution accepts its actual
-Boolean response while it includes `truncated`.
+- For Bifrost, require a successful Boolean evaluation through the actual route.
+  Test with `noul.confidence` while the route emits it, or without the field after
+  the route stops emitting it.
+- For Lemonade, require a successful evaluation through the actual route for every
+  answer type the deployment uses (Boolean, Choice, or Score). Test each of those
+  types with `truncated` while the route emits it.
 
 1. On each OpenClaw or TypeSafe upgrade, check `openclaw/openclaw`
    `extensions/typesafe` and the official `@openclaw/typesafe` package for new
