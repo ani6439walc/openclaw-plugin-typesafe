@@ -11,14 +11,14 @@ OpenClaw supplies the `decision_evaluate` tool when an agent has an effective
 
 ## Fork provenance and version
 
-This standalone fork targets OpenClaw `2026.12.11` and uses the prepared Decision V2
+This standalone fork targets OpenClaw `2026.12.12` and uses the prepared Decision V2
 API (`contractVersion: 2`).
 
 - **Initial upstream import** preserved all 24 files from
   [OpenClaw v2026.10.5][initial] at `1b58cb9a1b4f4353e1add63c8506db4d890962e8`.
-- **Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.11][aligned]
-  at tag commit `15f856ab7c63f5817ca790b51c387292725127cb`.
-- **Last change to `extensions/typesafe`** is [`88709b2cf3`][upstream-update].
+- **Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.12][aligned]
+  at tag commit `7ee53dbe2ecd10dd503a769da5d1395b4fa25e36`.
+- **Last change to `extensions/typesafe`** is [`3315a97d28`][upstream-update].
   It aligns version metadata and leaves runtime behavior unchanged.
 
 ### Differences from upstream
@@ -37,21 +37,26 @@ API (`contractVersion: 2`).
 
 [Bifrost #11229][bifrost-issue] tracks `noul.confidence` in Bifrost Boolean
 answers, which this fork accepts. [OpenClaw #218109][openclaw-issue] is a related
-schema compatibility report about the separate `truncated` field in Lemonade answers.
+schema compatibility report about the separate `truncated` field in Lemonade
+answers. Both issues were open at the 2026-12-16 review.
 
-Switch to the official `@openclaw/typesafe` distribution only when both checks pass.
+Before switching to the official `@openclaw/typesafe` distribution, confirm it
+provides both transport safeguards described above. Use the official distribution
+for the following provider checks.
 
-- A Boolean evaluation with the official distribution succeeds against an actual
-  Bifrost response. Test with `noul.confidence` while Bifrost emits it, or without
-  the field after Bifrost removes it upstream.
-- The official distribution provides both transport safeguards described above.
+- For Bifrost, require a successful Boolean evaluation through the actual route.
+  Test with `noul.confidence` while the route emits it, or without the field after
+  the route stops emitting it.
+- For Lemonade, require a successful evaluation through the actual route for every
+  answer type the deployment uses (Boolean, Choice, or Score). Test each of those
+  types with `truncated` while the route emits it.
 
 Retain the OpenClaw Foundation copyright notice when maintaining or redistributing
 the fork.
 
 ## Install the fork from source
 
-Use OpenClaw `2026.12.11` and the pnpm release declared in `package.json`.
+Use OpenClaw `2026.12.12` and the pnpm release declared in `package.json`.
 
 ```sh
 git clone https://github.com/ani6439walc/openclaw-plugin-typesafe.git
@@ -165,8 +170,8 @@ synthetic requests use the hosted account's allowance. The default test run
 skips both live requests.
 
 [initial]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
-[aligned]: https://github.com/openclaw/openclaw/tree/15f856ab7c63f5817ca790b51c387292725127cb/extensions/typesafe
-[upstream-update]: https://github.com/openclaw/openclaw/commit/88709b2cf3
+[aligned]: https://github.com/openclaw/openclaw/tree/7ee53dbe2ecd10dd503a769da5d1395b4fa25e36/extensions/typesafe
+[upstream-update]: https://github.com/openclaw/openclaw/commit/3315a97d28
 [bifrost-issue]: https://github.com/maximhq/bifrost/issues/11229
 [openclaw-issue]: https://github.com/openclaw/openclaw/issues/218109
 [official]: https://docs.openclaw.ai/plugins/typesafe
