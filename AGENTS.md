@@ -32,12 +32,13 @@ This fork started with the complete 24-file import (`e8b98df`) of
 `1b58cb9a1b4f4353e1add63c8506db4d890962e8`. Preserve the OpenClaw Foundation
 copyright notice in [LICENSE](LICENSE).
 
-**Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.12][aligned]
-(reviewed 2026-12-16).
+**Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.15][aligned]
+and [`@openclaw/typesafe@2026.12.15`][upstream-package].
 
-- Tag commit `7ee53dbe2ecd10dd503a769da5d1395b4fa25e36`
-- Last change to `extensions/typesafe` at [`3315a97d28`][upstream-update].
-  It aligns version metadata and leaves runtime behavior unchanged.
+- Tag commit `5a832c27afe8ceb5d5b6b5c215d6f2199bf7d7a8`.
+- The [stable release preparation][upstream-update] (`caaeeebb79`) aligns version
+  metadata. The other TypeSafe changes since `v2026.12.12` update source comments
+  ([`cea6c7ea6a`][upstream-comments-1], [`4b97c1a9a3`][upstream-comments-2]).
 
 The v2026.12.11 baseline was `15f856ab7c63f5817ca790b51c387292725127cb`.
 Its latest directory change was `88709b2cf3`.
@@ -89,8 +90,11 @@ for the following provider checks.
    in the same change.
 
 [upstream]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
-[aligned]: https://github.com/openclaw/openclaw/tree/7ee53dbe2ecd10dd503a769da5d1395b4fa25e36/extensions/typesafe
-[upstream-update]: https://github.com/openclaw/openclaw/commit/3315a97d28
+[aligned]: https://github.com/openclaw/openclaw/tree/5a832c27afe8ceb5d5b6b5c215d6f2199bf7d7a8/extensions/typesafe
+[upstream-update]: https://github.com/openclaw/openclaw/commit/caaeeebb79
+[upstream-package]: https://www.npmjs.com/package/@openclaw/typesafe/v/2026.12.15
+[upstream-comments-1]: https://github.com/openclaw/openclaw/commit/cea6c7ea6a
+[upstream-comments-2]: https://github.com/openclaw/openclaw/commit/4b97c1a9a3
 [generator]: https://github.com/openclaw/openclaw/blob/0f68edcaed4adacaf1ce2df4d887bf603949b664/scripts/generate-static-validators.mts
 [bifrost-issue]: https://github.com/maximhq/bifrost/issues/11229
 [openclaw-issue]: https://github.com/openclaw/openclaw/issues/218109
