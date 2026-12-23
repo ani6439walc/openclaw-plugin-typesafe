@@ -36,7 +36,10 @@ copyright notice in [LICENSE](LICENSE).
 and [`@openclaw/typesafe@2026.12.18`][upstream-package].
 
 - Tag commit `1cb84450d50ab14ed2bc8cdb3833eebf3a4d0da9`.
-- The three TypeSafe commits since `v2026.12.15` update release version metadata only.
+- The tag-to-tag diff of upstream `extensions/typesafe` from `v2026.12.15`
+  to `v2026.12.18` updates version metadata in `package.json` and adds
+  `THIRD_PARTY_NOTICES.md` for packaging. Both tags have identical runtime code
+  and `openclaw.plugin.json`.
 
 The v2026.12.11 baseline was `15f856ab7c63f5817ca790b51c387292725127cb`.
 Its latest directory change was `88709b2cf3`.
