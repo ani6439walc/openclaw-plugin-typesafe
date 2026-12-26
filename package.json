@@ -1,6 +1,6 @@
 {
   "name": "typesafe",
-  "version": "2026.12.18",
+  "version": "2026.12.21",
   "description": "OpenClaw TypeSafe typed decision provider",
   "repository": {
     "type": "git",
@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "openclaw": "2026.12.18",
+    "openclaw": "2026.12.21",
     "typescript": "7.1.2",
     "vitest": "5.0.5",
     "prettier": "3.10.2"
@@ -22,12 +22,12 @@
       "./dist/index.js"
     ],
     "compat": {
-      "pluginApi": ">=2026.12.18",
-      "minGatewayVersion": "2026.12.18"
+      "pluginApi": ">=2026.12.21",
+      "minGatewayVersion": "2026.12.21"
     },
     "build": {
-      "openclawVersion": "2026.12.18",
-      "pluginSdkVersion": "2026.12.18"
+      "openclawVersion": "2026.12.21",
+      "pluginSdkVersion": "2026.12.21"
     }
   },
   "displayName": "TypeSafe AI",
@@ -44,7 +44,7 @@
     "test:plugin-loader": "node --input-type=module --eval \"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); require('./dist/index.js'); require('./dist/schema.js');\""
   },
   "peerDependencies": {
-    "openclaw": "2026.12.18"
+    "openclaw": "2026.12.21"
   },
   "files": [
     "README.md",
