@@ -32,14 +32,13 @@ This fork started with the complete 24-file import (`e8b98df`) of
 `1b58cb9a1b4f4353e1add63c8506db4d890962e8`. Preserve the OpenClaw Foundation
 copyright notice in [LICENSE](LICENSE).
 
-**Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.18][aligned]
-and [`@openclaw/typesafe@2026.12.18`][upstream-package].
+**Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.21][aligned]
+and [`@openclaw/typesafe@2026.12.21`][upstream-package].
 
-- Tag commit `1cb84450d50ab14ed2bc8cdb3833eebf3a4d0da9`.
-- The tag-to-tag diff of upstream `extensions/typesafe` from `v2026.12.15`
-  to `v2026.12.18` updates version metadata in `package.json` and adds
-  `THIRD_PARTY_NOTICES.md` for packaging. Both tags have identical runtime code
-  and `openclaw.plugin.json`.
+- Tag commit `65b513ad40242d1357f02104f3d2a30d1681f6d6`.
+- From `v2026.12.18` to `v2026.12.21`, upstream `extensions/typesafe` changes
+  only `assets/icon.png` and `package.json`. Runtime code and
+  `openclaw.plugin.json` are identical across both tags.
 
 The v2026.12.11 baseline was `15f856ab7c63f5817ca790b51c387292725127cb`.
 Its latest directory change was `88709b2cf3`.
@@ -91,8 +90,8 @@ for the following provider checks.
    in the same change.
 
 [upstream]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
-[aligned]: https://github.com/openclaw/openclaw/tree/1cb84450d50ab14ed2bc8cdb3833eebf3a4d0da9/extensions/typesafe
-[upstream-package]: https://www.npmjs.com/package/@openclaw/typesafe/v/2026.12.18
+[aligned]: https://github.com/openclaw/openclaw/tree/65b513ad40242d1357f02104f3d2a30d1681f6d6/extensions/typesafe
+[upstream-package]: https://www.npmjs.com/package/@openclaw/typesafe/v/2026.12.21
 [generator]: https://github.com/openclaw/openclaw/blob/0f68edcaed4adacaf1ce2df4d887bf603949b664/scripts/generate-static-validators.mts
 [bifrost-issue]: https://github.com/maximhq/bifrost/issues/11229
 [openclaw-issue]: https://github.com/openclaw/openclaw/issues/218109
