@@ -11,15 +11,15 @@ OpenClaw supplies the `decision_evaluate` tool when an agent has an effective
 
 ## Fork provenance and version
 
-This standalone fork targets OpenClaw `2026.12.21` and uses the prepared Decision V2
+This standalone fork targets OpenClaw `2026.12.27` and uses the prepared Decision V2
 API (`contractVersion: 2`).
 
 - **Initial upstream import** preserved all 24 files from
   [OpenClaw v2026.10.5][initial] at `1b58cb9a1b4f4353e1add63c8506db4d890962e8`.
-- **Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.21][aligned]
-  at tag commit `65b513ad40242d1357f02104f3d2a30d1681f6d6` and
-  [`@openclaw/typesafe@2026.12.21`][upstream-package].
-- From `v2026.12.18` to `v2026.12.21`, upstream `extensions/typesafe` changes
+- **Last reviewed / aligned upstream baseline** is [OpenClaw v2026.12.27][aligned]
+  at tag commit `b93f6a2acf78c6d9ade22814545d6303f463cdae` and
+  [`@openclaw/typesafe@2026.12.27`][upstream-package].
+- From `v2026.12.21` to `v2026.12.27`, upstream `extensions/typesafe` changed only release version metadata (zero functional code changes). Previously, from `v2026.12.18` to `v2026.12.21`, changes
   only `assets/icon.png` and `package.json`. Runtime code and
   `openclaw.plugin.json` are identical across both tags.
 
@@ -58,7 +58,7 @@ the fork.
 
 ## Install the fork from source
 
-Use OpenClaw `2026.12.21` and the pnpm release declared in `package.json`.
+Use OpenClaw `2026.12.27` and the pnpm release declared in `package.json`.
 
 ```sh
 git clone https://github.com/ani6439walc/openclaw-plugin-typesafe.git
@@ -172,8 +172,8 @@ synthetic requests use the hosted account's allowance. The default test run
 skips both live requests.
 
 [initial]: https://github.com/openclaw/openclaw/tree/v2026.10.5/extensions/typesafe
-[aligned]: https://github.com/openclaw/openclaw/tree/65b513ad40242d1357f02104f3d2a30d1681f6d6/extensions/typesafe
-[upstream-package]: https://www.npmjs.com/package/@openclaw/typesafe/v/2026.12.21
+[aligned]: https://github.com/openclaw/openclaw/tree/b93f6a2acf78c6d9ade22814545d6303f463cdae/extensions/typesafe
+[upstream-package]: https://www.npmjs.com/package/@openclaw/typesafe/v/2026.12.27
 [bifrost-issue]: https://github.com/maximhq/bifrost/issues/11229
 [openclaw-issue]: https://github.com/openclaw/openclaw/issues/218109
 [official]: https://docs.openclaw.ai/plugins/typesafe
